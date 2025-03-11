@@ -2403,12 +2403,10 @@ static int smp_reg_list_noread(struct target *target,
 					if (!strcmp(a->name, b->name)) {
 						found = true;
 						if (a->size != b->size) {
-							LOG_ERROR("SMP register %s is %d bits on one "
-									"target, but %d bits on another target.",
-									a->name, a->size, b->size);
-							free(reg_list);
-							free(local_list);
-							return ERROR_FAIL;
+							LOG_DEBUG("SMP register %s is %d bits on one "
+								"target, but %d bits on another target.",
+								a->name, a->size, b->size);
+							local_list[j] = (a->size > b->size) ? a : b;
 						}
 						break;
 					}
