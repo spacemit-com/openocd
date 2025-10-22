@@ -112,7 +112,8 @@ ARM_DEBUG_SRC = \
 	%D%/etm_dummy.c \
 	%D%/arm_tpiu_swo.c \
 	%D%/arm_cti.c \
-	%D%/coresight_trace.c
+	%D%/coresight_trace.c \
+	%D%/coresight_funnel.c
 
 AVR32_SRC = \
 	%D%/avr32_ap7k.c \

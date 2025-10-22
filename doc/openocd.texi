@@ -10511,6 +10511,9 @@ You must set the @option{-dap} @emph{dap_name} @option{-ap-num} @emph{apn} here.
 
 @deffn {Command} {cstrace types}
 Lists all supported coresight component types. At this writing, the supported coresight component types are:
+@itemize
+@item @code{funnel} - this a coresight funnel component.
+@end itemize
 @end deffn
 
 @deffn {Command} {cstrace names}
@@ -10559,6 +10562,20 @@ Write @var{value} to the coresight component register with the symbolic name @va
 @deffn {Command} {$component_name read} @var{reg_name}
 Print the value read from the coresight component register with the symbolic name @var{reg_name}.
 @end deffn
+
+@subsection Funnel Component
+When the coresight component is a @code{funnel} type, the configure
+configparams specific to the @code{funnel} are:
+@itemize
+@item @option{-ports} @emph{ports_mask} - funnel ports opened or closed by
+@command{component_name enable} and @command{component_name disable}.
+@item @option{-priority} @emph{priority} - sets the priority of each port of the funnel.
+@end itemize
+The commands specific to the @code{funnel} are:
+@itemize
+@item @command{component_name funnel enable} @var{port} - enable a funnel port.
+@item @command{component_name funnel disable} @var{port} - disable a funnel port.
+@end itemize
 
 @anchor{armcrosstrigger}
 @section ARM Cross-Trigger Interface
