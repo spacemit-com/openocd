@@ -10491,6 +10491,75 @@ how the event caused trouble.
 
 @end deffn
 
+@anchor{armcoresightdrivers}
+@section ARM Coresight Drivers
+@cindex Coresight
+
+OpenOCD has limited support for coresight trace drivers using the @emph{cstrace} group of commands.
+
+@deffn {Command} {cstrace create} component_name type configparams...
+This command creates a coresight component instance@var{component_name}
+@itemize
+@item @emph{component_name} ... is the name of the coresight component instance.
+This name is also used to create the coresight component object command, referred to here as
+$component_name, and in other places the component needs to be identified.
+@item @emph{type} ... specifies the coresight component type.
+@item @emph{configparams} ... all parameters accepted by $component_name configure are permitted.
+You must set the @option{-dap} @emph{dap_name} @option{-ap-num} @emph{apn} here.
+@end itemize
+@end deffn
+
+@deffn {Command} {cstrace types}
+Lists all supported coresight component types. At this writing, the supported coresight component types are:
+@end deffn
+
+@deffn {Command} {cstrace names}
+Lists the names of all current coresight components in the list.
+@end deffn
+
+@deffn {Command} {$component_name configure configparams...}
+The options accepted by this command may also be specified as parameters to @command{cstrace create}.
+These values can later be queried one at a time by using the @command{$component_name cget} command.
+@itemize
+@item @option{-dap} @emph{dap_name} - names the DAP used to access this coresight component.
+@item @option{-ap-num} @emph{apn} - set DAP access port for the coresight component.
+On ADIv5 DAP ap number is the numeric index of the DAP AP the component is connected to.
+On ADIv6 DAP ap number is the base address of the DAP AP the component is connected to.
+@item @option{-baseaddr} @emph{base_address} - base address of the component on the respective MEM-AP.
+@end itemize
+@end deffn
+
+@deffn {Command} {$component_name cget queryparm}
+Each configuration parameter accepted by @command{$component_name configure} can
+be individu ally queried, to return its current value. The queryparm is a parameter
+name accepted by that command, such as -baseaddr. There is a special cases:
+@itemize
+@item @option{-type} – returns the coresight component type. This is a special case
+because this is set using @command{cstrace create} and can’t be changed using
+@command{$component_name configure}.
+@end itemize
+@end deffn
+
+@deffn {Command} {$component_name enable}
+Enable the coresight component.
+@end deffn
+
+@deffn {Command} {$component_name disable}
+Disable the coresight component.
+@end deffn
+
+@deffn {Command} {$component_name status}
+Show the coresight component status.
+@end deffn
+
+@deffn {Command} {$component_name write} @var{reg_name} @var{value}
+Write @var{value} to the coresight component register with the symbolic name @var{reg_name}.
+@end deffn
+
+@deffn {Command} {$component_name read} @var{reg_name}
+Print the value read from the coresight component register with the symbolic name @var{reg_name}.
+@end deffn
+
 @anchor{armcrosstrigger}
 @section ARM Cross-Trigger Interface
 @cindex CTI

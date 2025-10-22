@@ -27,6 +27,7 @@
 #include <target/arm_cti.h>
 #include <target/arm_adi_v5.h>
 #include <target/arm_tpiu_swo.h>
+#include <target/coresight_trace.h>
 #include <rtt/rtt.h>
 
 #include <server/server.h>
@@ -248,6 +249,7 @@ static int (* const command_registrants[])(struct command_context *cmd_ctx_value
 	cti_register_commands,
 	dap_register_commands,
 	arm_tpiu_swo_register_commands,
+	cstrace_register_commands,
 };
 
 static struct command_context *setup_command_handler(Jim_Interp *interp)
@@ -355,6 +357,8 @@ int openocd_main(int argc, char *argv[])
 
 	unregister_all_commands(cmd_ctx, NULL);
 	help_del_all_commands(cmd_ctx);
+
+	cstrace_cleanup_all();
 
 	/* free all DAP and CTI objects */
 	arm_cti_cleanup_all();
