@@ -10513,6 +10513,7 @@ You must set the @option{-dap} @emph{dap_name} @option{-ap-num} @emph{apn} here.
 Lists all supported coresight component types. At this writing, the supported coresight component types are:
 @itemize
 @item @code{funnel} - this a coresight funnel component.
+@item @code{tmc} - this a coresight tmc component.
 @end itemize
 @end deffn
 
@@ -10575,6 +10576,19 @@ The commands specific to the @code{funnel} are:
 @itemize
 @item @command{component_name funnel enable} @var{port} - enable a funnel port.
 @item @command{component_name funnel disable} @var{port} - disable a funnel port.
+@end itemize
+
+@subsection TMC Component
+When the coresight component is a @code{tmc} type, the configure
+configparams specific to the @code{tmc} are:
+@itemize
+@item @option{-tmc-type} @code{etb|etf|etr} - set the TMC type.
+@item @option{-hwaddr} @emph{addr} - set the trace buffer address in system memory.
+@item @option{-buf-size} @emph{size} - set the trace buffer size in system memory.
+@end itemize
+The commands specific to the @code{tmc} is:
+@itemize
+@item @command{component_name tmc dump} @var{filename} - dump trace data.
 @end itemize
 
 @anchor{armcrosstrigger}

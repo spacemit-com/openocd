@@ -76,5 +76,6 @@ int cstrace_cleanup_all(void);
 int cstrace_register_commands(struct command_context *cmd_ctx);
 
 extern struct coresight_type coresight_funnel;
+extern struct coresight_type coresight_tmc;
 
 #endif /* OPENOCD_TARGET_CORESIGHT_TRACE_H */
