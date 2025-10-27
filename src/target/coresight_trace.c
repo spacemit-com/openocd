@@ -25,6 +25,7 @@ static OOCD_LIST_HEAD(all_cstrace_component);
 static struct coresight_type *coresight_type[] = {
 	&coresight_funnel,
 	&coresight_tmc,
+	&coresight_timestamp,
 };
 
 int coresight_write_reg(const struct cstrace_component *comp, unsigned int reg, uint32_t value)

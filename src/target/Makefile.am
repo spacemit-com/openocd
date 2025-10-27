@@ -114,7 +114,8 @@ ARM_DEBUG_SRC = \
 	%D%/arm_cti.c \
 	%D%/coresight_trace.c \
 	%D%/coresight_funnel.c \
-	%D%/coresight_tmc.c
+	%D%/coresight_tmc.c \
+	%D%/coresight_timestamp.c
 
 AVR32_SRC = \
 	%D%/avr32_ap7k.c \

@@ -10514,6 +10514,7 @@ Lists all supported coresight component types. At this writing, the supported co
 @itemize
 @item @code{funnel} - this a coresight funnel component.
 @item @code{tmc} - this a coresight tmc component.
+@item @code{timestamp} - this a coresight timestamp component.
 @end itemize
 @end deffn
 
@@ -10589,6 +10590,14 @@ configparams specific to the @code{tmc} are:
 The commands specific to the @code{tmc} is:
 @itemize
 @item @command{component_name tmc dump} @var{filename} - dump trace data.
+@end itemize
+
+@subsection Timestamp Component
+When the coresight component is a @code{timestamp} type, the configure
+configparams specific to the @code{timestamp} are:
+@itemize
+@item @option{-halt-debug} @code{on|off} - set timestamp run or halt on debug.
+@item @option{-cntval} @emph{cntval} - set the current counter value.
 @end itemize
 
 @anchor{armcrosstrigger}
