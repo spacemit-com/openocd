@@ -10505,7 +10505,7 @@ This name is also used to create the coresight component object command, referre
 $component_name, and in other places the component needs to be identified.
 @item @emph{type} ... specifies the coresight component type.
 @item @emph{configparams} ... all parameters accepted by $component_name configure are permitted.
-You must set the @option{-dap} @emph{dap_name} @option{-ap-num} @emph{apn} here.
+You must set the @option{-dap} @emph{dap_name} @option{-ap-num} @emph{apn} or @option{-target} @emph{target_name} here.
 @end itemize
 @end deffn
 
@@ -10530,6 +10530,7 @@ These values can later be queried one at a time by using the @command{$component
 @item @option{-ap-num} @emph{apn} - set DAP access port for the coresight component.
 On ADIv5 DAP ap number is the numeric index of the DAP AP the component is connected to.
 On ADIv6 DAP ap number is the base address of the DAP AP the component is connected to.
+@item @option{-target} @emph{target_name} - names the target used to access this coresight component.
 @item @option{-baseaddr} @emph{base_address} - base address of the component on the respective MEM-AP.
 @end itemize
 @end deffn

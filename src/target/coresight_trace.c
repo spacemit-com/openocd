@@ -18,6 +18,7 @@
 #include <helper/command.h>
 #include <helper/nvp.h>
 #include <helper/jim-nvp.h>
+#include "target.h"
 #include "coresight_trace.h"
 
 static OOCD_LIST_HEAD(all_cstrace_component);
@@ -30,7 +31,10 @@ static struct coresight_type *coresight_type[] = {
 
 int coresight_write_reg(const struct cstrace_component *comp, unsigned int reg, uint32_t value)
 {
-	return mem_ap_write_atomic_u32(comp->ap, comp->spot.base + reg, value);
+	if (comp->cstrace_ap->type == CSTRACE_AP_TYPE_TARGET)
+		return target_write_phys_u32(comp->cstrace_ap->ap, comp->spot.base + reg, value);
+
+	return mem_ap_write_atomic_u32(comp->cstrace_ap->ap, comp->spot.base + reg, value);
 }
 
 int coresight_read_reg(const struct cstrace_component *comp, unsigned int reg, uint32_t *value)
@@ -38,13 +42,26 @@ int coresight_read_reg(const struct cstrace_component *comp, unsigned int reg, u
 	if (!value)
 		return ERROR_COMMAND_ARGUMENT_INVALID;
 
-	return mem_ap_read_atomic_u32(comp->ap, comp->spot.base + reg, value);
+	if (comp->cstrace_ap->type == CSTRACE_AP_TYPE_TARGET) {
+		uint8_t value_buf[4];
+		int retval = target_read_phys_memory(comp->cstrace_ap->ap, comp->spot.base + reg, 4, 1, value_buf);
+		if (retval == ERROR_OK)
+			*value = target_buffer_get_u32(comp->cstrace_ap->ap, value_buf);
+		else
+			*value = 0x0;
+		return retval;
+	}
+
+	return mem_ap_read_atomic_u32(comp->cstrace_ap->ap, comp->spot.base + reg, value);
 }
 
 int coresight_read_buffer(const struct cstrace_component *comp, target_addr_t address,
 		uint32_t size, uint8_t *buffer)
 {
-	return mem_ap_read_buf(comp->ap, buffer, 4, size / 4, address);
+	if (comp->cstrace_ap->type == CSTRACE_AP_TYPE_TARGET)
+		return target_read_buffer(comp->cstrace_ap->ap, address, size, buffer);
+
+	return mem_ap_read_buf(comp->cstrace_ap->ap, buffer, 4, size / 4, address);
 }
 
 int coresight_lock(const struct cstrace_component *comp)
@@ -90,6 +107,7 @@ int cstrace_cleanup_all(void)
 	list_for_each_entry_safe(obj, tmp, &all_cstrace_component, lh) {
 		free(obj->component_info);
 		free(obj->private_config);
+		free(obj->cstrace_ap);
 		free(obj->name);
 		free(obj->type);
 		free(obj);
@@ -213,12 +231,14 @@ COMMAND_HANDLER(handle_cstrace_enable)
 
 enum coresight_cfg_opts {
 	CORESIGHT_CFG_TYPE,
+	CORESIGHT_CFG_TARGET,
 	CORESIGHT_CFG_INVALID = -1
 };
 
 static struct nvp nvp_config_opts[] = {
 	{ .name = "-type", .value = CORESIGHT_CFG_TYPE },
-	{ .name = NULL, .value = CORESIGHT_CFG_INVALID }
+	{ .name = "-target", .value = CORESIGHT_CFG_TARGET },
+	{ .name = NULL, .value = CORESIGHT_CFG_INVALID },
 };
 
 static COMMAND_HELPER(cstrace_component_configure, struct cstrace_component *comp,
@@ -280,6 +300,32 @@ static COMMAND_HELPER(cstrace_component_configure, struct cstrace_component *com
 			if (index != CMD_ARGC)
 				return ERROR_COMMAND_SYNTAX_ERROR;
 			command_print(CMD, "%s", comp->type->name);
+			break;
+		case CORESIGHT_CFG_TARGET:
+			if (is_configure) {
+				if (index == CMD_ARGC) {
+					command_print(CMD, "missing argument to %s", CMD_ARGV[index - 1]);
+					return ERROR_COMMAND_ARGUMENT_INVALID;
+				}
+
+				struct target *target = get_target(CMD_ARGV[index]);
+				if (!target) {
+					command_print(CMD, "Target '%s' could not be found", CMD_ARGV[index]);
+					return ERROR_COMMAND_ARGUMENT_INVALID;
+				}
+				comp->cstrace_ap->type = CSTRACE_AP_TYPE_TARGET;
+				comp->cstrace_ap->ap = target;
+				index++;
+			} else {
+				if (index != CMD_ARGC)
+					return ERROR_COMMAND_SYNTAX_ERROR;
+				if (comp->cstrace_ap->type == CSTRACE_AP_TYPE_TARGET) {
+					struct target *target = comp->cstrace_ap->ap;
+					command_print(CMD, "%s", target_name(target));
+				} else {
+					command_print(CMD, "not target");
+				}
+			}
 			break;
 		}
 	}
@@ -421,17 +467,27 @@ COMMAND_HANDLER(handle_cstrace_create)
 
 	adiv5_mem_ap_spot_init(&comp->spot);
 
+	comp->cstrace_ap = calloc(1, sizeof(struct cstrace_ap));
+	if (!comp->cstrace_ap) {
+		LOG_ERROR("Out of memory");
+		free(comp->name);
+		free(comp->type);
+		free(comp);
+		return ERROR_FAIL;
+	}
+
 	/* Do the rest as "configure" options */
 	bool is_configure = true;
 	retval = CALL_COMMAND_HANDLER(cstrace_component_configure, comp, 2, is_configure);
 	if (retval == ERROR_OK) {
-		if (!comp->spot.dap) {
-			command_print(CMD, "-dap required when creating coresight trace component");
+		if (!comp->cstrace_ap->ap && !comp->spot.dap) {
+			command_print(CMD, "-target or -dap required when creating coresight trace component");
 			retval = ERROR_COMMAND_ARGUMENT_INVALID;
 		}
 	}
 
 	if (retval != ERROR_OK) {
+		free(comp->cstrace_ap);
 		free(comp->name);
 		free(comp->type);
 		free(comp);
@@ -444,6 +500,7 @@ COMMAND_HANDLER(handle_cstrace_create)
 			LOG_DEBUG("coresight_create failed");
 			free(comp->private_config);
 			free(comp->component_info);
+			free(comp->cstrace_ap);
 			free(comp->name);
 			free(comp->type);
 			free(comp);
@@ -475,17 +532,23 @@ COMMAND_HANDLER(handle_cstrace_create)
 	if (retval != ERROR_OK) {
 		free(comp->private_config);
 		free(comp->component_info);
+		free(comp->cstrace_ap);
 		free(comp->name);
 		free(comp->type);
 		free(comp);
 		return retval;
 	}
 
-	comp->ap = dap_get_ap(comp->spot.dap, comp->spot.ap_num);
-	if (!comp->ap) {
+	if (!comp->cstrace_ap->ap) {
+		comp->cstrace_ap->ap = dap_get_ap(comp->spot.dap, comp->spot.ap_num);
+		comp->cstrace_ap->type = CSTRACE_AP_TYPE_MEM_AP;
+	}
+
+	if (!comp->cstrace_ap->ap) {
 		LOG_ERROR("coresight trace cannot get AP");
 		free(comp->private_config);
 		free(comp->component_info);
+		free(comp->cstrace_ap);
 		free(comp->name);
 		free(comp->type);
 		free(comp);

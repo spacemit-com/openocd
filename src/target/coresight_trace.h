@@ -24,13 +24,23 @@
 
 #define CORESIGHT_TIMEOUT	10
 
+enum cstrace_ap_type {
+	CSTRACE_AP_TYPE_MEM_AP,
+	CSTRACE_AP_TYPE_TARGET,
+};
+
+struct cstrace_ap {
+	enum cstrace_ap_type type;
+	void *ap;
+};
+
 struct cstrace_component {
 	struct list_head lh;
 	target_addr_t base;
 	char *name;
 	struct coresight_type *type;
 	struct adiv5_mem_ap_spot spot;
-	struct adiv5_ap *ap;
+	struct cstrace_ap *cstrace_ap;
 	void *component_info;
 	void *private_config;
 };
