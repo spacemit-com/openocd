@@ -11,6 +11,7 @@ noinst_LTLIBRARIES += %D%/libriscv.la
        %D%/opcodes.h \
        %D%/program.h \
        %D%/riscv.h \
+       %D%/riscv_trace.h \
        %D%/riscv_reg_impl.h \
        %D%/riscv_reg.h \
        %D%/riscv-011.h \
@@ -27,6 +28,7 @@ noinst_LTLIBRARIES += %D%/libriscv.la
        %D%/riscv_reg.c \
        %D%/riscv_semihosting.c \
        %D%/debug_defines.c \
-       %D%/debug_reg_printer.c
+       %D%/debug_reg_printer.c \
+       %D%/riscv_trace.c
 
 STARTUP_TCL_SRCS += %D%/startup.tcl

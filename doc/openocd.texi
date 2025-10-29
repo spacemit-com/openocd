@@ -11833,6 +11833,87 @@ Displays all DSP registers' contents or get/set value by register name. Will dis
 an error if current CPU does not support DSP.
 @end deffn
 
+@section RISC-V Trace Drivers
+
+OpenOCD has limited support for RISC-V trace drivers using the @emph{rvtrace}
+group of commands.
+
+@deffn {Command} {rvtrace create} component_name type configparams...
+This command creates a rvtrace component instance @var{component_name}.
+@itemize
+@item @emph{component_name} ... is the name of the rvtrace component instance.
+This name is also used to create the rvtrace component object command, referred
+to here as $component_name, and in other places the component needs to be identified.
+@item @emph{type} ...  specifies the rvtrace component type.
+@item @emph{configparams} ... all parameters accepted by $component_name configure
+are permitted. You must set the @option{-dap} @emph{dap_name} @option{-ap-num} @emph{apn}
+or @option{-target} @emph{target_name} here.
+@end itemize
+@end deffn
+
+@deffn {Command} {rvtrace types}
+Lists all supported rvtrace component types. At this writing, the supported
+rvtrace component types are:
+@end deffn
+
+@deffn {Command} {rvtrace names}
+Lists the names of all current rvtrace components in the list.
+@end deffn
+
+@deffn {Command} {$component_name configure configparams...}
+The options accepted by this command may also be specified as parameters
+to @command{rvtrace create}. These values can later be queried one at a
+time by using the @command{$component_name cget} command.
+@itemize
+@item @option{-dap} @emph{dap_name} - names the DAP used to access this
+rvtrace component.
+@item @option{-ap-num} @emph{apn} - set DAP access port for the rvtrace
+component.
+On ADIv5 DAP ap number is the numeric index of the DAP AP the component
+is connected to. On ADIv6 DAP ap number is the base address of the DAP
+AP the component is connected to.
+@item @option{-target} @emph{target_name} - names the target used to
+access this rvtrace component.
+@item @option{-baseaddr} @emph{base_address} - base address of the
+component on the respective MEM-AP or target.
+@end itemize
+@end deffn
+
+@deffn {Command} {$component_name cget queryparm}
+Each configuration parameter accepted by @command{$component_name configure} can
+be individu ally queried, to return its current value. The queryparm is a parameter
+name accepted by that command, such as -baseaddr. There is a special cases:
+@itemize
+@item @option{-type} – returns the rvtrace component type. This is a special case
+because this is set using @command{rvtrace create} and can’t be changed using
+@command{$component_name configure}.
+@end itemize
+@end deffn
+
+@deffn {Command} {$component_name reset}
+Reset the rvtrace component.
+@end deffn
+
+@deffn {Command} {$component_name enable}
+Enable the rvtrace component.
+@end deffn
+
+@deffn {Command} {$component_name disable}
+Disable the rvtrace component.
+@end deffn
+
+@deffn {Command} {$component_name status}
+Show the rvtrace component status.
+@end deffn
+
+@deffn {Command} {$component_name write} @var{reg_name} @var{value}
+Write @var{value} to the rvtrace component register with the symbolic name @var{reg_name}.
+@end deffn
+
+@deffn {Command} {$component_name read} @var{reg_name}
+Print the value read from the rvtrace component register with the symbolic name @var{reg_name}.
+@end deffn
+
 @section RISC-V Architecture
 
 @uref{http://riscv.org/, RISC-V} is a free and open ISA. OpenOCD supports JTAG

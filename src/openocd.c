@@ -28,6 +28,7 @@
 #include <target/arm_adi_v5.h>
 #include <target/arm_tpiu_swo.h>
 #include <target/coresight_trace.h>
+#include <target/riscv/riscv_trace.h>
 #include <rtt/rtt.h>
 
 #include <server/server.h>
@@ -168,6 +169,9 @@ COMMAND_HANDLER(handle_init_command)
 	if (command_run_line(CMD_CTX, "tpiu init") != ERROR_OK)
 		return ERROR_FAIL;
 
+	if (command_run_line(CMD_CTX, "rvtrace init") != ERROR_OK)
+		return ERROR_FAIL;
+
 	jtag_poll_unmask(save_poll_mask);
 
 	/* initialize telnet subsystem */
@@ -250,6 +254,7 @@ static int (* const command_registrants[])(struct command_context *cmd_ctx_value
 	dap_register_commands,
 	arm_tpiu_swo_register_commands,
 	cstrace_register_commands,
+	rvtrace_register_commands,
 };
 
 static struct command_context *setup_command_handler(Jim_Interp *interp)
@@ -358,6 +363,7 @@ int openocd_main(int argc, char *argv[])
 	unregister_all_commands(cmd_ctx, NULL);
 	help_del_all_commands(cmd_ctx);
 
+	rvtrace_cleanup_all();
 	cstrace_cleanup_all();
 
 	/* free all DAP and CTI objects */
