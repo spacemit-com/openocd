@@ -11857,6 +11857,7 @@ rvtrace component types are:
 @itemize
 @item @code{encoder} - this a rvtrace encoder component.
 @item @code{funnel} - this a rvtrace funnel component.
+@item @code{atbbridge} - this a rvtrace atbbridge component.
 @end itemize
 @end deffn
 
@@ -12001,6 +12002,11 @@ The commands specific to the @code{funnel} are:
 @item @command{component_name timestamp read} @var{reg_name} - Print the value
 read from the funnel timestamp register with the symbolic name @var{reg_name}.
 @end itemize
+
+@subsection ATB-Bridge Component
+When the rvtrace component is a @code{atbbridge} type, the configure configparams
+specific to the @code{atbbridge} is @option{-id} @emph{id}. @emph{id} Values of
+0x00 and 0x70-0x7F are reserved by the ATB specification and should not be used.
 
 @section RISC-V Architecture
 

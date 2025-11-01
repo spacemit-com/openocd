@@ -133,5 +133,6 @@ extern const struct command_registration rv_timestamp_command_handlers[];
 
 extern struct rvtrace_type rvtrace_encoder;
 extern struct rvtrace_type rvtrace_funnel;
+extern struct rvtrace_type rvtrace_atbbridge;
 
 #endif /* OPENOCD_TARGET_RISCV_RISCV_TRACE_H */

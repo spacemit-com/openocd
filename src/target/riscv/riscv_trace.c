@@ -27,6 +27,7 @@ static OOCD_LIST_HEAD(all_rvtrace_component);
 static struct rvtrace_type *rvtrace_type[] = {
 	&rvtrace_encoder,
 	&rvtrace_funnel,
+	&rvtrace_atbbridge,
 };
 
 int rvtrace_write_reg(const struct rvtrace_component *comp, unsigned int reg, uint32_t value)
