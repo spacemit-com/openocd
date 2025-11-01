@@ -108,4 +108,6 @@ int rvtrace_cleanup_all(void);
 
 int rvtrace_register_commands(struct command_context *cmd_ctx);
 
+extern struct rvtrace_type rvtrace_encoder;
+
 #endif /* OPENOCD_TARGET_RISCV_RISCV_TRACE_H */
