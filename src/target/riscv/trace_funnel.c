@@ -31,10 +31,13 @@
 struct rv_funnel_info {
 	bool was_enabled;
 	uint32_t disinput_lenb;
+	bool ts_examined;
 };
 
 struct rv_funnel_private_config {
 	uint32_t ports;
+	bool ts_ctrl;
+	struct rv_timestamp_config timestamp_config;
 };
 
 static inline struct rv_funnel_info *rv_funnel_info(struct rvtrace_component *comp)
@@ -60,6 +63,8 @@ static struct rv_funnel_private_config *alloc_default_rv_funnel_private_config(v
 	}
 
 	config->ports = RVTRACE_FUNNEL_DISINPUT_DISINPUT;
+	config->ts_ctrl = false;
+	memset(&config->timestamp_config, 0, sizeof(struct rv_timestamp_config));
 
 	return config;
 }
@@ -98,20 +103,30 @@ static int funnel_create(struct rvtrace_component *comp)
 		LOG_ERROR("Failed to allocate funnel info structure.");
 		return ERROR_FAIL;
 	}
+
 	return ERROR_OK;
 }
 
+static struct jim_nvp nvp_timestamp_opts[] = {
+	{ .name = "off", .value = false },
+	{ .name = "on", .value = true },
+	{ .name = NULL, .value = -1 }
+};
+
 enum rv_funnel_cfg_opts {
-	RV_FUNNEL_CFG_PORTS
+	RV_FUNNEL_CFG_PORTS,
+	RV_FUNNEL_CFG_TIMESTAMP
 };
 
 static struct jim_nvp nvp_config_opts[] = {
 	{ .name = "-ports", .value = RV_FUNNEL_CFG_PORTS },
+	{ .name = "-timestamp", .value = RV_FUNNEL_CFG_TIMESTAMP },
 	{ .name = NULL, .value = -1 }
 };
 
 static int funnel_jim_configure(struct rvtrace_component *comp, struct jim_getopt_info *goi)
 {
+	int e;
 	struct rv_funnel_private_config *config = comp->private_config;
 	if (!config) {
 		config = alloc_default_rv_funnel_private_config();
@@ -119,12 +134,25 @@ static int funnel_jim_configure(struct rvtrace_component *comp, struct jim_getop
 			return JIM_ERR;
 		comp->private_config = config;
 	}
+	struct rv_timestamp_config *timestamp_config = &config->timestamp_config;
 
 	if (!goi->argc)
 		return JIM_OK;
 
+	if (config->ts_ctrl) {
+		e = rv_timestamp_jim_configure(timestamp_config, goi);
+		if (e == JIM_OK) {
+			/* more? */
+			return JIM_OK;
+		}
+		if (e == JIM_ERR) {
+			/* An error */
+			return JIM_ERR;
+		}
+	}
+
 	struct jim_nvp *n;
-	int e = jim_nvp_name2value_obj(goi->interp, nvp_config_opts, goi->argv[0], &n);
+	e = jim_nvp_name2value_obj(goi->interp, nvp_config_opts, goi->argv[0], &n);
 
 	if (e != JIM_OK)
 		return JIM_CONTINUE;
@@ -153,6 +181,19 @@ static int funnel_jim_configure(struct rvtrace_component *comp, struct jim_getop
 			config->ports = (uint32_t)w;
 		} else {
 			Jim_SetResult(goi->interp, Jim_NewIntObj(goi->interp, config->ports));
+		}
+		break;
+	case RV_FUNNEL_CFG_TIMESTAMP:
+		if (goi->is_configure) {
+			struct jim_nvp *timestamp_nvp;
+			e = jim_getopt_nvp(goi, nvp_timestamp_opts, &timestamp_nvp);
+			if (e != JIM_OK) {
+				jim_getopt_nvp_unknown(goi, nvp_timestamp_opts, /*hadprefix*/ true);
+				return e;
+			}
+			config->ts_ctrl = timestamp_nvp->value;
+		} else {
+			Jim_SetResultString(goi->interp, jim_nvp_value2name_simple(nvp_timestamp_opts, config->ts_ctrl)->name, -1);
 		}
 		break;
 	}
@@ -204,6 +245,13 @@ static int funnel_enable(struct rvtrace_component *comp)
 
 	info->was_enabled = true;
 
+	if (config->ts_ctrl) {
+		if (!info->ts_examined && rvtrace_examine_timestamp(comp) == ERROR_OK)
+			info->ts_examined = true;
+		if (info->ts_examined && rvtrace_enable_timestamp(comp, &config->timestamp_config) != ERROR_OK)
+			LOG_ERROR("%s: fail to enable timestamp", comp->name);
+	}
+
 	return ERROR_OK;
 }
 
@@ -221,6 +269,12 @@ static int funnel_disable(struct rvtrace_component *comp)
 		return ERROR_FAIL;
 
 	info->was_enabled = false;
+
+	struct rv_funnel_private_config *config = rv_funnel_private_config(comp);
+	if (config->ts_ctrl) {
+		if (info->ts_examined && rvtrace_disable_timestamp(comp) != ERROR_OK)
+			LOG_ERROR("%s: fail to disable timestamp", comp->name);
+	}
 
 	return ERROR_OK;
 }
@@ -261,6 +315,13 @@ static int funnel_read(struct rvtrace_component *comp, const char *reg_name, uin
 	return rvtrace_read_reg(comp, offset, value);
 }
 
+static const struct command_registration funnel_command_handlers[] = {
+	{
+		.chain = rv_timestamp_command_handlers,
+	},
+	COMMAND_REGISTRATION_DONE
+};
+
 struct rvtrace_type rvtrace_funnel = {
 	.name = "funnel",
 	.id_type = RVTRACE_COMPONENT_TYPE_FUNNEL,
@@ -276,4 +337,6 @@ struct rvtrace_type rvtrace_funnel = {
 	.status = funnel_status,
 	.write = funnel_write,
 	.read = funnel_read,
+
+	.commands = funnel_command_handlers,
 };

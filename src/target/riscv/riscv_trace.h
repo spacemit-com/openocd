@@ -83,6 +83,23 @@ struct rvtrace_type {
 	const struct command_registration *commands;
 };
 
+enum rv_timestamp_mode {
+	RV_TIMESTAMP_MODE_NONE,
+	RV_TIMESTAMP_MODE_EXTERNAL,
+	RV_TIMESTAMP_MODE_SYSTEM,
+	RV_TIMESTAMP_MODE_CORE,
+	RV_TIMESTAMP_MODE_SHARED,
+	RV_TIMESTAMP_MODE_RESV5,
+	RV_TIMESTAMP_MODE_RESV6,
+	RV_TIMESTAMP_MODE_RESV7,
+};
+
+struct rv_timestamp_config {
+	bool run_debug;
+	enum rv_timestamp_mode mode;
+	uint32_t prescale;
+};
+
 #define rvtrace_component_mkversion(major, minor) ((((major) & 0xf) << 4) | ((minor) & 0xf))
 
 static inline uint32_t rvtrace_get_field(uint32_t reg, uint32_t mask)
@@ -107,6 +124,12 @@ int rvtrace_disable_component(struct rvtrace_component *comp);
 int rvtrace_cleanup_all(void);
 
 int rvtrace_register_commands(struct command_context *cmd_ctx);
+
+int rv_timestamp_jim_configure(struct rv_timestamp_config *config, struct jim_getopt_info *goi);
+int rvtrace_examine_timestamp(struct rvtrace_component *comp);
+int rvtrace_enable_timestamp(struct rvtrace_component *comp, struct rv_timestamp_config *config);
+int rvtrace_disable_timestamp(struct rvtrace_component *comp);
+extern const struct command_registration rv_timestamp_command_handlers[];
 
 extern struct rvtrace_type rvtrace_encoder;
 extern struct rvtrace_type rvtrace_funnel;

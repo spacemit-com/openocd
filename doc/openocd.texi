@@ -11960,11 +11960,23 @@ address bits.
 @item @option{-srcid} @emph{id} - Trace source ID assigned to this trace encoder.
 @item @option{-srcbits} @emph{num} - The number of bits in the trace source
 field (0..12), unless disabled by @option{-inhb-src} @code{on}.
+@item @option{-timestamp} @code{on|off} - enable timestamp if encoder has a
+timestamp unit.
+@item @option{-ts-run-debug} @code{on|off} - sets timestamp run or halt on debug.
+@item @option{-ts-mode} @code{none|external|system|core|shared|resv5|resv6|resv7} -
+sets the timestamp mode.
+@item @option{-ts-prescale} @emph{value} - sets the prescale timestamp input clock.
 @end itemize
 The commands specific to the @code{encoder} are:
 @itemize
 @item @command{component_name encoder start} - start instruction trace.
 @item @command{component_name encoder stop} - stop instruction trace.
+@item @command{component_name timestamp reset} - reset the timestamp unit.
+@item @command{component_name timestamp status} - show the timestamp status.
+@item @command{component_name timestamp write} @var{reg_name} @var{value} - Write
+@var{value} to the encoder timestamp register with the symbolic name @var{reg_name}.
+@item @command{component_name timestamp read} @var{reg_name} - Print the value
+read from the encoder timestamp register with the symbolic name @var{reg_name}.
 @end itemize
 
 @subsection Funnel Component
@@ -11973,6 +11985,21 @@ specific to the @code{funnel} are:
 @itemize
 @item @option{-ports} @emph{ports_mask} - funnel ports opened or closed by
 @command{component_name enable} and @command{component_name disable}.
+@item @option{-timestamp} @code{on|off} - enable timestamp if funnel has a
+timestamp unit.
+@item @option{-ts-run-debug} @code{on|off} - sets timestamp run or halt on debug.
+@item @option{-ts-mode} @code{none|external|system|core|shared|resv5|resv6|resv7} -
+sets the timestamp mode.
+@item @option{-ts-prescale} @emph{value} - sets the prescale timestamp input clock.
+@end itemize
+The commands specific to the @code{funnel} are:
+@itemize
+@item @command{component_name timestamp reset} - reset the timestamp unit.
+@item @command{component_name timestamp status} - show the timestamp status.
+@item @command{component_name timestamp write} @var{reg_name} @var{value} - Write
+@var{value} to the funnel timestamp register with the symbolic name @var{reg_name}.
+@item @command{component_name timestamp read} @var{reg_name} - Print the value
+read from the funnel timestamp register with the symbolic name @var{reg_name}.
 @end itemize
 
 @section RISC-V Architecture

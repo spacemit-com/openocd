@@ -60,6 +60,7 @@ enum rvtrace_format {
 struct rv_encoder_info {
 	bool was_enabled;
 	enum rvtrace_format format;
+	bool ts_examined;
 };
 
 enum inst_mode {
@@ -107,6 +108,8 @@ struct rv_encoder_private_config {
 	bool ext_msb;
 	uint32_t srcid;
 	uint32_t srcbits;
+	bool ts_ctrl;
+	struct rv_timestamp_config timestamp_config;
 };
 
 static inline struct rv_encoder_info *rv_encoder_info(struct rvtrace_component *comp)
@@ -151,6 +154,9 @@ static struct rv_encoder_private_config *alloc_default_rv_encoder_private_config
 	config->ext_msb = false;
 	config->srcid = 0x0;
 	config->srcbits = 0x0;
+	config->ts_ctrl = false;
+
+	memset(&config->timestamp_config, 0, sizeof(struct rv_timestamp_config));
 
 	return config;
 }
@@ -245,7 +251,8 @@ enum rv_encoder_cfg_opts {
 	RV_ENCODER_CFG_ALL_JUMPS,
 	RV_ENCODER_CFG_EXT_MSB,
 	RV_ENCODER_CFG_SRCID,
-	RV_ENCODER_CFG_SRCBITS
+	RV_ENCODER_CFG_SRCBITS,
+	RV_ENCODER_CFG_TIMESTAMP
 };
 
 static struct jim_nvp nvp_config_opts[] = {
@@ -268,11 +275,13 @@ static struct jim_nvp nvp_config_opts[] = {
 	{ .name = "-ext-msb", .value = RV_ENCODER_CFG_EXT_MSB },
 	{ .name = "-srcid", .value = RV_ENCODER_CFG_SRCID },
 	{ .name = "-srcbits", .value = RV_ENCODER_CFG_SRCBITS },
+	{ .name = "-timestamp", .value = RV_ENCODER_CFG_TIMESTAMP },
 	{ .name = NULL, .value = -1 }
 };
 
 static int encoder_jim_configure(struct rvtrace_component *comp, struct jim_getopt_info *goi)
 {
+	int e;
 	struct rv_encoder_private_config *config = comp->private_config;
 	if (!config) {
 		config = alloc_default_rv_encoder_private_config();
@@ -280,12 +289,25 @@ static int encoder_jim_configure(struct rvtrace_component *comp, struct jim_geto
 			return JIM_ERR;
 		comp->private_config = config;
 	}
+	struct rv_timestamp_config *timestamp_config = &config->timestamp_config;
 
 	if (!goi->argc)
 		return JIM_OK;
 
+	if (config->ts_ctrl) {
+		e = rv_timestamp_jim_configure(timestamp_config, goi);
+		if (e == JIM_OK) {
+			/* more? */
+			return JIM_OK;
+		}
+		if (e == JIM_ERR) {
+			/* An error */
+			return JIM_ERR;
+		}
+	}
+
 	struct jim_nvp *n;
-	int e = jim_nvp_name2value_obj(goi->interp, nvp_config_opts, goi->argv[0], &n);
+	e = jim_nvp_name2value_obj(goi->interp, nvp_config_opts, goi->argv[0], &n);
 
 	if (e != JIM_OK)
 		return JIM_CONTINUE;
@@ -564,6 +586,19 @@ static int encoder_jim_configure(struct rvtrace_component *comp, struct jim_geto
 			Jim_SetResult(goi->interp, Jim_NewIntObj(goi->interp, config->srcid));
 		}
 		break;
+	case RV_ENCODER_CFG_TIMESTAMP:
+		if (goi->is_configure) {
+			struct jim_nvp *timestamp_nvp;
+			e = jim_getopt_nvp(goi, nvp_on_off_opts, &timestamp_nvp);
+			if (e != JIM_OK) {
+				jim_getopt_nvp_unknown(goi, nvp_on_off_opts, /*hadprefix*/ true);
+				return e;
+			}
+			config->ts_ctrl = timestamp_nvp->value;
+		} else {
+			Jim_SetResultString(goi->interp, jim_nvp_value2name_simple(nvp_on_off_opts, config->ts_ctrl)->name, -1);
+		}
+		break;
 	}
 	return JIM_OK;
 }
@@ -754,6 +789,14 @@ static int encoder_enable(struct rvtrace_component *comp)
 
 	info->was_enabled = true;
 
+	struct rv_encoder_private_config *config = rv_encoder_private_config(comp);
+	if (config->ts_ctrl) {
+		if (!info->ts_examined && rvtrace_examine_timestamp(comp) == ERROR_OK)
+			info->ts_examined = true;
+		if (info->ts_examined && rvtrace_enable_timestamp(comp, &config->timestamp_config) != ERROR_OK)
+			LOG_ERROR("%s: fail to enable timestamp", comp->name);
+	}
+
 	return ERROR_OK;
 }
 
@@ -770,6 +813,12 @@ static int encoder_disable(struct rvtrace_component *comp)
 		return ERROR_FAIL;
 
 	info->was_enabled = false;
+
+	struct rv_encoder_private_config *config = rv_encoder_private_config(comp);
+	if (config->ts_ctrl) {
+		if (info->ts_examined && rvtrace_disable_timestamp(comp) != ERROR_OK)
+			LOG_ERROR("%s: fail to disable timestamp", comp->name);
+	}
 
 	return ERROR_OK;
 }
@@ -898,6 +947,9 @@ static const struct command_registration encoder_command_handlers[] = {
 		.help = "Encoder Command Group",
 		.usage = "",
 		.chain = encoder_exec_command_handlers
+	},
+	{
+		.chain = rv_timestamp_command_handlers,
 	},
 	COMMAND_REGISTRATION_DONE
 };

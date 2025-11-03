@@ -31,6 +31,7 @@ noinst_LTLIBRARIES += %D%/libriscv.la
        %D%/debug_reg_printer.c \
        %D%/riscv_trace.c \
        %D%/trace_encoder.c \
-       %D%/trace_funnel.c
+       %D%/trace_funnel.c \
+       %D%/trace_timestamp.c
 
 STARTUP_TCL_SRCS += %D%/startup.tcl
