@@ -3227,6 +3227,88 @@ static int execute_autofence(struct target *target)
 	return ERROR_FAIL;
 }
 
+#define CACHE_LINE_SIZE     64
+
+static int flush_cache(struct target *target, target_addr_t address, uint32_t size)
+{
+	if (dm013_select_target(target) != ERROR_OK)
+		return ERROR_FAIL;
+
+	if (riscv013_reg_save(target, GDB_REGNO_S0) != ERROR_OK)
+		return ERROR_FAIL;
+
+	struct riscv_program program;
+
+	if (has_sufficient_progbuf(target, 3)) {
+		riscv_program_init(&program, target);
+		if (riscv_program_insert(&program, cbo_flush(GDB_REGNO_S0)) != ERROR_OK)
+			return ERROR_FAIL;
+
+		if (riscv_program_addi(&program, GDB_REGNO_S0, GDB_REGNO_S0, CACHE_LINE_SIZE) != ERROR_OK)
+			return ERROR_FAIL;
+
+		if (riscv_program_ebreak(&program) != ERROR_OK)
+			return ERROR_FAIL;
+
+		if (riscv_program_write(&program) != ERROR_OK)
+			return ERROR_FAIL;
+
+		if (register_write_direct(target, GDB_REGNO_S0, address) != ERROR_OK)
+			return ERROR_FAIL;
+
+		target_addr_t next_addr = address;
+		target_addr_t end_addr = address + size;
+		while (next_addr < end_addr) {
+			uint32_t cmderr;
+			if (riscv013_execute_progbuf(target, &cmderr) != ERROR_OK) {
+				if (cmderr != DM_ABSTRACTCS_CMDERR_EXCEPTION) {
+					LOG_TARGET_ERROR(target, "Unexpected error during cbo.flush execution");
+					return ERROR_FAIL;
+				}
+				LOG_TARGET_DEBUG(target, "Unable to execute cbo.flush");
+			}
+			next_addr += CACHE_LINE_SIZE;
+		}
+
+		LOG_TARGET_DEBUG(target, "Successfully executed cbo.flush");
+		return ERROR_OK;
+	}
+
+	if (has_sufficient_progbuf(target, 2)) {
+		riscv_program_init(&program, target);
+		if (riscv_program_insert(&program, cbo_flush(GDB_REGNO_S0)) != ERROR_OK)
+			return ERROR_FAIL;
+
+		if (riscv_program_ebreak(&program) != ERROR_OK)
+			return ERROR_FAIL;
+
+		if (riscv_program_write(&program) != ERROR_OK)
+			return ERROR_FAIL;
+
+		target_addr_t next_addr = address;
+		target_addr_t end_addr = address + size;
+		while (next_addr < end_addr) {
+			if (register_write_direct(target, GDB_REGNO_S0, next_addr) != ERROR_OK)
+				return ERROR_FAIL;
+
+			uint32_t cmderr;
+			if (riscv013_execute_progbuf(target, &cmderr) != ERROR_OK) {
+				if (cmderr != DM_ABSTRACTCS_CMDERR_EXCEPTION) {
+					LOG_TARGET_ERROR(target, "Unexpected error during cbo.flush execution");
+					return ERROR_FAIL;
+				}
+				LOG_TARGET_DEBUG(target, "Unable to execute cbo.flush");
+			}
+			next_addr += CACHE_LINE_SIZE;
+		}
+
+		LOG_TARGET_DEBUG(target, "Successfully executed cbo.flush");
+		return ERROR_OK;
+	}
+
+	return ERROR_FAIL;
+}
+
 static void log_memory_access128(target_addr_t address, uint64_t value_h,
 		uint64_t value_l, bool is_read)
 {
@@ -4753,6 +4835,17 @@ static int write_memory_bus_v0(struct target *target, const struct riscv_mem_acc
 {
 	assert(riscv_mem_access_is_write(args));
 
+	struct riscv_private_config *config = riscv_private_config(target);
+	if (config->sba_flush_cache) {
+		int result = flush_cache(target, args.address, args.count * args.size);
+		if (result != ERROR_OK)
+			return result;
+
+		result = execute_autofence(target);
+		if (result != ERROR_OK)
+			return result;
+	}
+
 	/*1) write sbaddress: for singlewrite and autoincrement, we need to write the address once*/
 	LOG_TARGET_DEBUG(target, "System Bus Access: size: %d\tcount:%d\tstart address: 0x%08"
 			TARGET_PRIxADDR, args.size, args.count, args.address);
@@ -4807,6 +4900,18 @@ static int write_memory_bus_v1(struct target *target, const struct riscv_mem_acc
 {
 	assert(riscv_mem_access_is_write(args));
 
+	int result;
+	struct riscv_private_config *config = riscv_private_config(target);
+	if (config->sba_flush_cache) {
+		result = flush_cache(target, args.address, args.count * args.size);
+		if (result != ERROR_OK)
+			return result;
+
+		result = execute_autofence(target);
+		if (result != ERROR_OK)
+			return result;
+	}
+
 	RISCV013_INFO(info);
 	uint32_t sbcs = sb_sbaccess(args.size);
 	sbcs = set_field(sbcs, DM_SBCS_SBAUTOINCREMENT, 1);
@@ -4815,7 +4920,7 @@ static int write_memory_bus_v1(struct target *target, const struct riscv_mem_acc
 	target_addr_t next_address = args.address;
 	target_addr_t end_address = args.address + args.count * args.size;
 
-	int result = sb_write_address(target, next_address, RISCV_DELAY_BASE);
+	result = sb_write_address(target, next_address, RISCV_DELAY_BASE);
 	if (result != ERROR_OK)
 		return result;
 
