@@ -185,8 +185,12 @@ static int atbbridge_disable(struct rvtrace_component *comp)
 	if (rvtrace_disable_component(comp) != ERROR_OK)
 		return ERROR_FAIL;
 
-	if (rvtrace_poll_register(comp, RVTRACE_ATBBRIDGE_CTRL, RVTRACE_ATBBRIDGE_CTRL_EMPTY, 1) != ERROR_OK)
-		return ERROR_FAIL;
+	/*
+	 * this is a hw bug for k3
+	 *
+	 * if (rvtrace_poll_register(comp, RVTRACE_ATBBRIDGE_CTRL, RVTRACE_ATBBRIDGE_CTRL_EMPTY, 1) != ERROR_OK)
+	 * 	return ERROR_FAIL;
+	 */
 
 	info->was_enabled = false;
 
