@@ -138,6 +138,29 @@ static int rvtrace_component_examine(struct rvtrace_component *comp)
 	int ret;
 	uint32_t impl, type, major, minor, version;
 
+	enum rvtrace_ap_type rvtrace_ap_type = comp->rvtrace_ap->type;
+	enum riscv_hart_state state_at_examine_start;
+	bool hart_halted_at_examine_start = false;
+	if (rvtrace_ap_type == RVTRACE_AP_TYPE_TARGET) {
+		struct target *target = comp->rvtrace_ap->ap;
+		struct riscv_info *r = riscv_info(target);
+		if (riscv_get_hart_state(target, &state_at_examine_start) != ERROR_OK)
+			return ERROR_FAIL;
+
+		/* Halting a hart will make SMP group is in an inconsistent state. */
+		hart_halted_at_examine_start = state_at_examine_start == RISCV_STATE_HALTED;
+		if (!hart_halted_at_examine_start) {
+			r->prepped = true;
+			if (r->halt_go(target) != ERROR_OK) {
+				LOG_TARGET_ERROR(target, "Fatal: failed to halt during %s", __func__);
+				return ERROR_FAIL;
+			}
+		}
+
+		target->state = TARGET_HALTED;
+		target->debug_reason = hart_halted_at_examine_start ? DBG_REASON_UNDEFINED : DBG_REASON_DBGRQ;
+	}
+
 	ret = rvtrace_component_reset(comp);
 	if (ret != ERROR_OK)
 		return ret;
@@ -168,6 +191,19 @@ static int rvtrace_component_examine(struct rvtrace_component *comp)
 		ret = (*comp->type->examine)(comp);
 		if (ret != ERROR_OK)
 			return ret;
+	}
+
+	if (rvtrace_ap_type == RVTRACE_AP_TYPE_TARGET && state_at_examine_start == RISCV_STATE_RUNNING) {
+		struct target *target = comp->rvtrace_ap->ap;
+		struct riscv_info *r = riscv_info(target);
+		r->prepped = true;
+		if (r->resume_go(target) != ERROR_OK) {
+			LOG_TARGET_ERROR(target, "Fatal: failed to resume during %s", __func__);
+			return ERROR_FAIL;
+		}
+
+		target->state = TARGET_HALTED;
+		target->debug_reason = hart_halted_at_examine_start ? DBG_REASON_UNDEFINED : DBG_REASON_DBGRQ;
 	}
 
 	return ERROR_OK;
