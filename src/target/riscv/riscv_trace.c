@@ -120,15 +120,25 @@ static int rvtrace_component_reset(struct rvtrace_component *comp)
 {
 	int ret;
 
-	if (rvtrace_write_reg(comp, RVTRACE_COMPONENT_CTRL, 0x0) != ERROR_OK)
-		return ERROR_FAIL;
+	uint32_t value;
+	ret = rvtrace_read_reg(comp, RVTRACE_COMPONENT_CTRL, &value);
+	if (ret != ERROR_OK)
+		return ret;
+
+	if (rvtrace_get_field(value, RVTRACE_COMPONENT_CTRL_ACTIVE) == 0x1 && !comp->reset_examine)
+		return ERROR_OK;
+
+	ret = rvtrace_write_reg(comp, RVTRACE_COMPONENT_CTRL, 0x0);
+	if (ret != ERROR_OK)
+		return ret;
 
 	ret = rvtrace_poll_register(comp, RVTRACE_COMPONENT_CTRL, RVTRACE_COMPONENT_CTRL_ACTIVE, 0x0);
 	if (ret != ERROR_OK)
 		return ret;
 
-	if (rvtrace_write_reg(comp, RVTRACE_COMPONENT_CTRL, 0x1) != ERROR_OK)
-		return ERROR_FAIL;
+	ret = rvtrace_write_reg(comp, RVTRACE_COMPONENT_CTRL, 0x1);
+	if (ret != ERROR_OK)
+		return ret;
 
 	return rvtrace_poll_register(comp, RVTRACE_COMPONENT_CTRL, RVTRACE_COMPONENT_CTRL_ACTIVE, 0x1);
 }
@@ -321,12 +331,14 @@ COMMAND_HANDLER(handle_rvtrace_reset)
 enum rvtrace_cfg_opts {
 	RVTRACE_CFG_TYPE,
 	RVTRACE_CFG_TARGET,
+	RVTRACE_CFG_RESET_EXAMINE,
 	RVTRACE_CFG_INVALID = -1
 };
 
 static struct nvp nvp_config_opts[] = {
 	{ .name = "-type", .value = RVTRACE_CFG_TYPE },
 	{ .name = "-target", .value = RVTRACE_CFG_TARGET },
+	{ .name = "-reset-examine", .value = RVTRACE_CFG_RESET_EXAMINE },
 	{ .name = NULL, .value = RVTRACE_CFG_INVALID },
 };
 
@@ -415,6 +427,12 @@ static COMMAND_HELPER(rvtrace_component_configure, struct rvtrace_component *com
 					command_print(CMD, "not target");
 				}
 			}
+			break;
+		case RVTRACE_CFG_RESET_EXAMINE:
+			if (is_configure)
+				comp->reset_examine = true;
+			else
+				command_print(CMD, "%s", comp->reset_examine ? "true" : "false");
 			break;
 		}
 	}

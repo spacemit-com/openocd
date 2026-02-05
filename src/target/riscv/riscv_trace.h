@@ -62,6 +62,7 @@ struct rvtrace_component {
 	struct rvtrace_ap *rvtrace_ap;
 	void *component_info;
 	void *private_config;
+	bool reset_examine;
 };
 
 struct rvtrace_type {
