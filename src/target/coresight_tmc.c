@@ -62,8 +62,20 @@
 #define CS_TMC_FFCR_TRIGON_TRIGIN   0x100
 #define CS_TMC_FFCR_STOP_ON_FLUSH   0x1000
 
+#define CS_TMC_AXICTL_SCT_GAT_MODE  0x80
+
 #define CS_TMC_ETR_BUF_SIZE_MIN	    0x00100000
 #define CS_TMC_ETR_BUF_SIZE_MAX	    0x100000000
+
+#define ETR_SG_PAGE_SHIFT	    12
+#define ETR_SG_PAGE_SIZE	    BIT(ETR_SG_PAGE_SHIFT)
+#define ETR_SG_ENTRIES_PER_PAGE	    (ETR_SG_PAGE_SIZE / sizeof(uint32_t))
+
+#define ETR_SG_ET_MASK		    0x3
+#define ETR_SG_ET_LAST		    0x1
+#define ETR_SG_ET_NORMAL	    0x2
+#define ETR_SG_ET_LINK		    0x3
+#define ETR_SG_ADDR_SHIFT	    4
 
 enum cs_tmc_type {
 	CS_TMC_TYPE_ETB,
@@ -81,6 +93,15 @@ struct cs_tmc_private_config {
 	enum cs_tmc_type type;
 	target_addr_t hwaddr;
 	uint64_t buf_size;
+};
+
+struct sg_entry_info {
+	target_addr_t address;
+	uint32_t type;
+};
+
+struct data_page {
+	target_addr_t phys_addr;
 };
 
 static inline struct cs_tmc_private_config
@@ -300,6 +321,27 @@ static int tmc_read_rwp(struct cstrace_component *comp, uint64_t *rwp)
 	return ERROR_OK;
 }
 
+static int tmc_write_dba(struct cstrace_component *comp, uint64_t dba)
+{
+	if (coresight_write_reg(comp, CS_TMC_DBALO, dba & 0xffffffff) != ERROR_OK)
+		return ERROR_FAIL;
+
+	return coresight_write_reg(comp, CS_TMC_DBAHI, dba >> 32);
+}
+
+static int tmc_read_dba(struct cstrace_component *comp, uint64_t *dba)
+{
+	uint32_t regval;
+	if (coresight_read_reg(comp, CS_TMC_DBALO, &regval) != ERROR_OK)
+		return ERROR_FAIL;
+	*dba = regval;
+
+	if (coresight_read_reg(comp, CS_TMC_DBAHI, &regval) != ERROR_OK)
+		return ERROR_FAIL;
+	*dba |= (uint64_t)regval << 32;
+
+	return ERROR_OK;
+}
 static int tmc_wait_for_tmcready(struct cstrace_component *comp)
 {
 	return coresight_poll_register(comp, CS_TMC_STS, CS_TMC_STS_TMCREADY,
@@ -383,11 +425,7 @@ static int tmc_etr_enable(struct cstrace_component *comp)
 				CS_TMC_FFCR_TRIGON_TRIGIN) != ERROR_OK)
 		return ERROR_FAIL;
 
-	if (coresight_write_reg(comp, CS_TMC_DBALO, config->hwaddr & 0xffffffff) != ERROR_OK
-)
-		return ERROR_FAIL;
-
-	if (coresight_write_reg(comp, CS_TMC_DBAHI, config->hwaddr >> 32) != ERROR_OK)
+	if (tmc_write_dba(comp, config->hwaddr) != ERROR_OK)
 		return ERROR_FAIL;
 
 	if (tmc_write_rrp(comp, config->hwaddr) != ERROR_OK)
@@ -445,12 +483,14 @@ static int tmc_disable(struct cstrace_component *comp)
 
 static int tmc_status(struct cstrace_component *comp, struct command_invocation *cmd)
 {
-	uint32_t rsz, sts, ctl, ffsr, ffcr;
-	uint64_t rrp, rwp;
+	uint32_t rsz, sts, ctl, mode, axictl, ffsr, ffcr;
+	uint64_t rrp, rwp, dba;
 
 	if (tmc_read_rrp(comp, &rrp) != ERROR_OK)
 		return ERROR_FAIL;
 	if (tmc_read_rwp(comp, &rwp) != ERROR_OK)
+		return ERROR_FAIL;
+	if (tmc_read_dba(comp, &dba) != ERROR_OK)
 		return ERROR_FAIL;
 	if (coresight_read_reg(comp, CS_TMC_RSZ, &rsz) != ERROR_OK)
 		return ERROR_FAIL;
@@ -458,18 +498,25 @@ static int tmc_status(struct cstrace_component *comp, struct command_invocation 
 		return ERROR_FAIL;
 	if (coresight_read_reg(comp, CS_TMC_CTL, &ctl) != ERROR_OK)
 		return ERROR_FAIL;
+	if (coresight_read_reg(comp, CS_TMC_MODE, &mode) != ERROR_OK)
+		return ERROR_FAIL;
+	if (coresight_read_reg(comp, CS_TMC_AXICTL, &axictl) != ERROR_OK)
+		return ERROR_FAIL;
 	if (coresight_read_reg(comp, CS_TMC_FFSR, &ffsr) != ERROR_OK)
 		return ERROR_FAIL;
 	if (coresight_read_reg(comp, CS_TMC_FFCR, &ffcr) != ERROR_OK)
 		return ERROR_FAIL;
 
-	command_print(CMD, "Depth:       0x%" PRIx64, (uint64_t)rsz * 4);
-	command_print(CMD, "Status:      0x%x", sts);
-	command_print(CMD, "RAM read ptr:     0x%" PRIx64, rrp);
-	command_print(CMD, "RAM write ptr:    0x%" PRIx64, rwp);
-	command_print(CMD, "Control:          0x%x", ctl);
-	command_print(CMD, "Flush status:     0x%x", ffsr);
-	command_print(CMD, "Flush control:    0x%x", ffcr);
+	command_print(CMD, "Data buffer address:   0x%" PRIx64, dba);
+	command_print(CMD, "RAM size:              0x%" PRIx64, (uint64_t)rsz * 4);
+	command_print(CMD, "Mode:                  0x%x", mode);
+	command_print(CMD, "Status:                0x%x", sts);
+	command_print(CMD, "RAM read ptr:          0x%" PRIx64, rrp);
+	command_print(CMD, "RAM write ptr:         0x%" PRIx64, rwp);
+	command_print(CMD, "Control:               0x%x", ctl);
+	command_print(CMD, "Axiclt:                0x%x", axictl);
+	command_print(CMD, "Flush status:          0x%x", ffsr);
+	command_print(CMD, "Flush control:         0x%x", ffcr);
 
 	return ERROR_OK;
 }
@@ -510,26 +557,12 @@ static int tmc_etb_dump(struct cstrace_component *comp, struct fileio *fileio)
 	return ERROR_OK;
 }
 
-static int tmc_etr_dump(struct cstrace_component *comp, struct fileio *fileio)
+static int tmc_etr_fileio_write(struct cstrace_component *comp, struct fileio *fileio,
+				target_addr_t address, uint64_t size)
 {
-	CS_TMC_CONFIG(config);
-
 	int retval;
-	uint8_t *buffer;
-	target_addr_t address;
-	uint64_t size;
-	uint64_t rrp, rwp;
-
-	if (tmc_read_rrp(comp, &rrp) != ERROR_OK)
-		return ERROR_FAIL;
-	if (tmc_read_rwp(comp, &rwp) != ERROR_OK)
-		return ERROR_FAIL;
-
-	address = config->hwaddr;
-	size = rwp - rrp;
-
 	uint32_t buf_size = (size > 4096) ? 4096 : size;
-	buffer = malloc(buf_size);
+	uint8_t *buffer = malloc(buf_size);
 	if (!buffer)
 		return ERROR_FAIL;
 
@@ -551,6 +584,253 @@ static int tmc_etr_dump(struct cstrace_component *comp, struct fileio *fileio)
 	free(buffer);
 
 	return retval;
+}
+
+static int tmc_etr_flat_dump(struct cstrace_component *comp, struct fileio *fileio)
+{
+	int retval;
+	uint32_t rsz, sts;
+	uint64_t size;
+	uint64_t dba, rrp, rwp;
+
+	if (tmc_read_dba(comp, &dba) != ERROR_OK)
+		return ERROR_FAIL;
+	if (tmc_read_rrp(comp, &rrp) != ERROR_OK)
+		return ERROR_FAIL;
+	if (tmc_read_rwp(comp, &rwp) != ERROR_OK)
+		return ERROR_FAIL;
+
+	if (coresight_read_reg(comp, CS_TMC_STS, &sts) != ERROR_OK)
+		return ERROR_FAIL;
+
+	if (coresight_get_field(sts, CS_TMC_STS_FULL) == 0x1) {
+		if (coresight_read_reg(comp, CS_TMC_RSZ, &rsz) != ERROR_OK)
+			return ERROR_FAIL;
+		size = (uint64_t)rsz * 4;
+		retval = tmc_etr_fileio_write(comp, fileio, rrp, dba + size - rrp);
+		if (retval != ERROR_OK)
+			return retval;
+
+		retval = tmc_etr_fileio_write(comp, fileio, dba, rwp - dba);
+		if (retval != ERROR_OK)
+			return retval;
+
+	} else {
+		size = rwp - rrp;
+		retval = tmc_etr_fileio_write(comp, fileio, dba, size);
+		if (retval != ERROR_OK)
+			return retval;
+	}
+
+	return ERROR_OK;
+}
+
+static struct sg_entry_info parse_sg_entry(uint32_t entry)
+{
+	struct sg_entry_info info;
+
+	info.type = entry & ETR_SG_ET_MASK;
+	info.address = ((uint64_t)(entry >> ETR_SG_ADDR_SHIFT)) << ETR_SG_PAGE_SHIFT;
+
+	return info;
+}
+
+static int collect_data_pages(struct cstrace_component *comp, uint64_t sg_table_addr,
+		struct data_page *data_pages, int nr_pages)
+{
+	int retval;
+	int page_count = 0;
+	uint64_t current_table = sg_table_addr;
+	uint8_t *table_buffer = NULL;
+
+	table_buffer = malloc(ETR_SG_PAGE_SIZE);
+	if (!table_buffer) {
+		LOG_ERROR("Out of memory");
+		return -1;
+	}
+
+	while (current_table != 0) {
+		uint64_t next_table = 0;
+		bool found_terminator = false;
+
+		retval = coresight_read_buffer(comp, current_table, ETR_SG_PAGE_SIZE, table_buffer);
+		if (retval != ERROR_OK) {
+			LOG_ERROR("failed to read ETR SG table");
+			free(table_buffer);
+			return -1;
+		}
+
+		/* parse all entries in the page table */
+		uint32_t *entries = (uint32_t *)table_buffer;
+
+		for (unsigned int i = 0; i < ETR_SG_ENTRIES_PER_PAGE; i++) {
+			struct sg_entry_info info = parse_sg_entry(entries[i]);
+			switch (info.type) {
+			case ETR_SG_ET_NORMAL:
+				LOG_DEBUG("%05d: \t[N] 0x%x 0x%" TARGET_PRIxADDR, i, entries[i], info.address);
+				if (page_count >= nr_pages) {
+					LOG_ERROR("data pages exceeded %d", nr_pages);
+					free(table_buffer);
+					return -1;
+				}
+				data_pages[page_count].phys_addr = info.address;
+				page_count++;
+				break;
+			case ETR_SG_ET_LINK:
+				LOG_DEBUG("%05d: \t[L] 0x%x ***", i, entries[i]);
+				next_table = info.address;
+				found_terminator = true;
+				break;
+			case ETR_SG_ET_LAST:
+				LOG_DEBUG("%05d: \t[L] 0x%x 0x%" TARGET_PRIxADDR, i, entries[i], info.address);
+				if (page_count >= nr_pages) {
+					LOG_ERROR("data pages exceeded %d", nr_pages);
+					free(table_buffer);
+					return -1;
+				}
+				data_pages[page_count].phys_addr = info.address;
+				page_count++;
+				found_terminator = true;
+				next_table = 0; /* end */
+				break;
+			default:
+				LOG_DEBUG("%05d: \t[INVALID] 0x%x xxx", i, entries[i]);
+				continue;
+			}
+
+			if (found_terminator)
+				break;
+		}
+
+		if (!found_terminator) {
+			LOG_WARNING("page table no terminator found");
+			break;
+		}
+
+		current_table = next_table;
+	}
+	LOG_INFO("A total of %d data pages were found (total size: %.2f MB)",
+		page_count, (page_count * ETR_SG_PAGE_SIZE) / 1048576.0);
+
+	free(table_buffer);
+	return page_count;
+}
+
+static int find_data_page_position(struct data_page *data_pages, int page_count,
+		target_addr_t address, int *page_idx, target_addr_t *offset_in_page)
+{
+	target_addr_t page_address;
+	for (int i = 0; i < page_count; i++) {
+		page_address = data_pages[i].phys_addr;
+		if (address >= page_address && address < page_address + ETR_SG_PAGE_SIZE) {
+			*page_idx = i;
+			*offset_in_page = address - page_address;
+			return ERROR_OK;
+		}
+	}
+	return ERROR_FAIL;
+}
+
+static int tmc_etr_sg_dump(struct cstrace_component *comp, struct fileio *fileio)
+{
+	int retval;
+	uint32_t rsz, sts;
+	uint64_t dba, rrp, rwp;
+	int nr_dpages = 0, page_count = 0, pages_to_read = 0, pages_read = 0;
+	struct data_page *data_pages;
+
+	retval = tmc_read_dba(comp, &dba);
+	if (retval != ERROR_OK)
+		return retval;
+	retval = tmc_read_rrp(comp, &rrp);
+	if (retval != ERROR_OK)
+		return retval;
+	retval = tmc_read_rwp(comp, &rwp);
+	if (retval != ERROR_OK)
+		return retval;
+
+	retval = coresight_read_reg(comp, CS_TMC_RSZ, &rsz);
+	if (retval != ERROR_OK)
+		return retval;
+
+	nr_dpages = ((uint64_t)rsz * 4) >> ETR_SG_PAGE_SHIFT;
+	data_pages = calloc(nr_dpages, sizeof(struct data_page));
+	if (!data_pages) {
+		LOG_ERROR("Out of memory");
+		goto done;
+	}
+
+	page_count = collect_data_pages(comp, dba, data_pages, nr_dpages);
+	if (page_count < 0) {
+		LOG_ERROR("Data pages collection failed");
+		goto done;
+	}
+
+	int start_page_idx, end_page_idx;
+	target_addr_t start_page_offset, end_page_offset;
+	retval = find_data_page_position(data_pages, page_count, rrp, &start_page_idx, &start_page_offset);
+	if (retval != ERROR_OK)
+		goto done;
+
+	retval = find_data_page_position(data_pages, page_count, rwp, &end_page_idx, &end_page_offset);
+	if (retval != ERROR_OK)
+		goto done;
+
+	retval = coresight_read_reg(comp, CS_TMC_STS, &sts);
+	if (retval != ERROR_OK)
+		goto done;
+
+	if (coresight_get_field(sts, CS_TMC_STS_FULL) == 0x1) {
+		/* The last page and the first page are the same page if full. */
+		pages_to_read = page_count + 1;
+	} else {
+		if (rrp == rwp)
+			pages_to_read = 0;
+		else if (end_page_idx >= start_page_idx)
+			pages_to_read = end_page_idx - start_page_idx + 1;
+		else
+			pages_to_read = page_count - start_page_idx + end_page_idx + 1;
+	}
+
+	int current_page_idx = start_page_idx;
+	target_addr_t current_page_offset = start_page_offset;
+
+	while (pages_read < pages_to_read) {
+		target_addr_t read_addr;
+		uint64_t bytes_to_read;
+		bool is_last_page = (pages_read == pages_to_read - 1);
+
+		if (is_last_page)
+			bytes_to_read = end_page_offset - current_page_offset;
+		else
+			bytes_to_read = ETR_SG_PAGE_SIZE - current_page_offset;
+
+		read_addr = data_pages[current_page_idx].phys_addr + current_page_offset;
+
+		retval = tmc_etr_fileio_write(comp, fileio, read_addr, bytes_to_read);
+		if (retval != ERROR_OK)
+			goto done;
+
+		pages_read++;
+		current_page_idx = (current_page_idx + 1) % page_count;
+		current_page_offset = 0;
+	}
+
+done:
+	free(data_pages);
+	return retval;
+}
+
+static int tmc_etr_dump(struct cstrace_component *comp, struct fileio *fileio)
+{
+	uint32_t axictl;
+	if (coresight_read_reg(comp, CS_TMC_AXICTL, &axictl) != ERROR_OK)
+		return ERROR_FAIL;
+
+	if (coresight_get_field(axictl, CS_TMC_AXICTL_SCT_GAT_MODE) == 0x1)
+		return tmc_etr_sg_dump(comp, fileio);
+	else
+		return tmc_etr_flat_dump(comp, fileio);
 }
 
 COMMAND_HANDLER(handle_tmc_dump)
