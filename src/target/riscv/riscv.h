@@ -92,6 +92,13 @@ enum riscv_hart_state {
 	RISCV_STATE_UNAVAILABLE
 };
 
+enum riscv_next_action {
+	RPH_UNKNOWN,
+	RPH_NONE,
+	RPH_RESUME,
+	RPH_REMAIN_HALTED
+};
+
 /* RISC-V-specific data assigned to a register. */
 typedef struct {
 	struct target *target;
@@ -380,6 +387,8 @@ struct riscv_info {
 	bool wp_allow_ge_lt_trigger;
 
 	bool autofence;
+
+	enum riscv_next_action next_action;
 };
 
 enum riscv_priv_mode {

@@ -3980,18 +3980,16 @@ static int riscv_checksum_memory(struct target *target,
 
 /*** OpenOCD Helper Functions ***/
 
-enum riscv_next_action {
-	RPH_NONE,
-	RPH_RESUME,
-	RPH_REMAIN_HALTED
-};
-static int riscv_poll_hart(struct target *target, enum riscv_next_action *next_action)
+static int riscv_poll_hart(struct target *target)
 {
 	RISCV_INFO(r);
 
 	LOG_TARGET_DEBUG(target, "polling, target->state=%d", target->state);
 
-	*next_action = RPH_NONE;
+	/* Clear here just in case there were errors and we never got to
+	 * check this flag further down. */
+	r->halted_needs_event_callback = false;
+	r->next_action = RPH_NONE;
 
 	enum riscv_hart_state previous_riscv_state = 0;
 	enum target_state previous_target_state = target->state;
@@ -4056,12 +4054,12 @@ static int riscv_poll_hart(struct target *target, enum riscv_next_action *next_a
 					break;
 				case SEMIHOSTING_WAITING:
 					/* This hart should remain halted. */
-					*next_action = RPH_REMAIN_HALTED;
+					r->next_action = RPH_REMAIN_HALTED;
 					break;
 				case SEMIHOSTING_HANDLED:
 					/* This hart should be resumed, along with any other
 					* harts that halted due to haltgroups. */
-					*next_action = RPH_RESUME;
+					r->next_action = RPH_RESUME;
 					return ERROR_OK;
 				case SEMIHOSTING_ERROR:
 					return retval;
@@ -4166,9 +4164,12 @@ exit:
 /*** OpenOCD Interface ***/
 int riscv_openocd_poll(struct target *target)
 {
-	LOG_TARGET_DEBUG(target, "Polling all harts.");
-
 	struct riscv_info *i = riscv_info(target);
+
+	if (riscv_poll_hart(target) != ERROR_OK) {
+		i->next_action = RPH_UNKNOWN;
+		return ERROR_FAIL;
+	}
 
 	struct list_head *targets;
 
@@ -4197,18 +4198,13 @@ int riscv_openocd_poll(struct target *target)
 		struct target *t = entry->target;
 		struct riscv_info *info = riscv_info(t);
 
-		/* Clear here just in case there were errors and we never got to
-		 * check this flag further down. */
-		info->halted_needs_event_callback = false;
-
 		if (!target_was_examined(t))
 			continue;
 
-		enum riscv_next_action next_action;
-		if (riscv_poll_hart(t, &next_action) != ERROR_OK)
-			return ERROR_FAIL;
-
-		switch (next_action) {
+		switch (info->next_action) {
+		case RPH_UNKNOWN:
+			/* The next action for this hart has not been obtained yet */
+			return ERROR_OK;
 		case RPH_NONE:
 			if (t->state == TARGET_HALTED)
 				halted++;
@@ -4223,6 +4219,12 @@ int riscv_openocd_poll(struct target *target)
 			should_resume++;
 			break;
 		}
+	}
+
+	foreach_smp_target(entry, targets) {
+		struct target *t = entry->target;
+		struct riscv_info *info = riscv_info(t);
+		info->next_action = RPH_UNKNOWN;
 	}
 
 	LOG_TARGET_DEBUG(target, "should_remain_halted=%d, should_resume=%d",
@@ -4284,7 +4286,14 @@ int riscv_openocd_poll(struct target *target)
 				i->halt_group_repoll_count++;
 				alive_sleep(10);
 				LOG_TARGET_DEBUG(target, "Re-polling the state of the SMP group.");
-				return riscv_openocd_poll(target);
+				foreach_smp_target(entry, targets) {
+					struct target *t = entry->target;
+					if (!target_was_examined(t))
+						continue;
+					if (riscv_openocd_poll(t) != ERROR_OK)
+						return ERROR_FAIL;
+				}
+				return ERROR_OK;
 			}
 			/* We have already re-polled multiple times but the halt group is still inconsistent. */
 			LOG_TARGET_DEBUG(target, "Re-polled the SMP group %d times it is still not in a consistent state.",
