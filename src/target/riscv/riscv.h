@@ -122,6 +122,11 @@ typedef struct {
 	char *name;
 } range_list_t;
 
+enum group_type {
+	HALT_GROUP,
+	RESUME_GROUP
+};
+
 #define DTM_DTMCS_VERSION_UNKNOWN ((unsigned int)-1)
 #define RISCV_TINFO_VERSION_UNKNOWN (-1)
 
@@ -306,6 +311,11 @@ struct riscv_info {
 	int (*access_memory)(struct target *target, const struct riscv_mem_access_args args);
 
 	unsigned int (*data_bits)(struct target *target);
+
+	int (*get_dmexttrigger_group)(struct target *target, bool *supported, unsigned int trigger_num,
+		enum group_type group_type, unsigned int *group);
+	int (*set_dmexttrigger_group)(struct target *target, bool *supported, unsigned int trigger_num,
+		enum group_type group_type, unsigned int group);
 
 	COMMAND_HELPER((*print_info), struct target *target);
 

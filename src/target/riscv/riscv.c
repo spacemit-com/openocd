@@ -5636,6 +5636,82 @@ COMMAND_HANDLER(handle_riscv_virt2phys_mode)
 	return ERROR_OK;
 }
 
+COMMAND_HANDLER(riscv_dmexttrigger)
+{
+	struct target *target = get_current_target(CMD_CTX);
+	RISCV_INFO(r);
+
+	if (CMD_ARGC < 2 || CMD_ARGC > 3)
+		return ERROR_COMMAND_SYNTAX_ERROR;
+
+	unsigned int trigger_num;
+	COMMAND_PARSE_NUMBER(uint, CMD_ARGV[0], trigger_num);
+	if (trigger_num > 15) {
+		command_print(CMD, "%u is not a valid external trigger number - expecting a number in range 0..15",
+			trigger_num);
+		return ERROR_COMMAND_ARGUMENT_INVALID;
+	}
+
+	enum group_type group_type;
+	if (!strcmp("halt_group", CMD_ARGV[1])) {
+		group_type = HALT_GROUP;
+	} else if (!strcmp("resume_group", CMD_ARGV[1])) {
+		LOG_TARGET_WARNING(target, "resume group may lead to unexpected behavior, please use with caution");
+		group_type = RESUME_GROUP;
+	} else {
+		command_print(CMD, "%s is not a valid argument", CMD_ARGV[1]);
+		return ERROR_COMMAND_ARGUMENT_INVALID;
+	}
+
+	int retval;
+	bool supported;
+	unsigned int group;
+	if (CMD_ARGC == 3) {
+		COMMAND_PARSE_NUMBER(uint, CMD_ARGV[2], group);
+		if (group > 31) {
+			command_print(CMD, "%u is not a valid group number - expecting a number in range 0..31",
+				group);
+			return ERROR_COMMAND_ARGUMENT_INVALID;
+		}
+
+		if (!r->set_dmexttrigger_group) {
+			command_print(CMD, "[%s] set_dmexttrigger_group is not implemented for this target",
+				target_name(target));
+			return ERROR_TARGET_RESOURCE_NOT_AVAILABLE;
+		}
+		retval = r->set_dmexttrigger_group(target, &supported, trigger_num, group_type, group);
+		if (retval != ERROR_OK)
+			return retval;
+
+		if (!supported) {
+			command_print(CMD, "DM external trigger %u could not be made part of %s group %u",
+				trigger_num, (group_type == HALT_GROUP) ? "halt" : "resume", group);
+			return ERROR_FAIL;
+		}
+		LOG_TARGET_DEBUG(target, "DM external trigger %u made part of %s group %u",
+				trigger_num, (group_type == HALT_GROUP) ? "halt" : "resume", group);
+		return retval;
+	}
+
+	if (!r->get_dmexttrigger_group) {
+		command_print(CMD, "[%s] get_dmexttrigger_group is not implemented for this target",
+			target_name(target));
+		return ERROR_TARGET_RESOURCE_NOT_AVAILABLE;
+	}
+
+	retval = r->get_dmexttrigger_group(target, &supported, trigger_num, group_type, &group);
+	if (retval != ERROR_OK)
+		return retval;
+
+	if (!supported) {
+		command_print(CMD, "DM external trigger %u could not be identified with any %s group",
+			trigger_num, (group_type == HALT_GROUP) ? "halt" : "resume");
+		return ERROR_FAIL;
+	}
+	command_print(CMD, "%u", group);
+	return retval;
+}
+
 static const struct command_registration riscv_exec_command_handlers[] = {
 	{
 		.name = "dump_sample_buf",
@@ -5897,6 +5973,14 @@ static const struct command_registration riscv_exec_command_handlers[] = {
 		.help = "When on (default), OpenOCD will automatically execute fence instructions in some situations. "
 			"When off, users need to take care of memory coherency themselves, for example by using "
 			"`riscv exec_progbuf` to execute fence or CMO instructions."
+	},
+	{
+		.name = "dmexttrigger",
+		.handler = riscv_dmexttrigger,
+		.mode = COMMAND_ANY,
+		.usage = "trigger_num ('halt_group'|'resume_group') [group_num]",
+		.help = "Assign the given DM external trigger to the specified halt/resume group. "
+			"With no 'group_num' argument, prints the assigned 'group_num'"
 	},
 	{
 		.chain = smp_command_handlers

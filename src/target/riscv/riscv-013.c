@@ -67,12 +67,8 @@ static int riscv013_access_memory(struct target *target, const struct riscv_mem_
 static bool riscv013_get_impebreak(const struct target *target);
 static unsigned int riscv013_get_progbufsize(const struct target *target);
 
-enum grouptype {
-	HALT_GROUP,
-	RESUME_GROUP
-};
-static int set_group(struct target *target, bool *supported, unsigned int group,
-		enum grouptype grouptype);
+static int set_hart_group(struct target *target, bool *supported,
+		enum group_type group_type, unsigned int group);
 
 /**
  * Since almost everything can be accomplish by scanning the dbus register, all
@@ -1783,7 +1779,7 @@ static int halt_set_dcsr_config(struct target *target)
 
 	if (info->haltgroup_supported) {
 		bool supported;
-		if (set_group(target, &supported, 0, HALT_GROUP) != ERROR_OK)
+		if (set_hart_group(target, &supported, HALT_GROUP, 0) != ERROR_OK)
 			return ERROR_FAIL;
 		if (!supported)
 			LOG_TARGET_ERROR(target, "Couldn't place hart in halt group 0. "
@@ -1805,7 +1801,7 @@ static int halt_set_dcsr_config(struct target *target)
 	/* Add it back to the halt group. */
 	if (info->haltgroup_supported) {
 		bool supported;
-		if (set_group(target, &supported, target->smp_id, HALT_GROUP) != ERROR_OK)
+		if (set_hart_group(target, &supported, HALT_GROUP, target->smp_id) != ERROR_OK)
 			return ERROR_FAIL;
 		if (!supported)
 			LOG_TARGET_ERROR(target, "Couldn't place hart back in halt group %d. "
@@ -1835,20 +1831,74 @@ static void deinit_target(struct target *target)
 	info->version_specific = NULL;
 }
 
-static int set_group(struct target *target, bool *supported, unsigned int group,
-		enum grouptype grouptype)
+static int set_hart_group(struct target *target, bool *supported,
+		enum group_type group_type, unsigned int group)
 {
-	uint32_t write_val = DM_DMCS2_HGWRITE;
 	assert(group <= 31);
+
+	if (dm013_select_target(target) != ERROR_OK)
+		return ERROR_FAIL;
+
+	uint32_t write_val = DM_DMCS2_HGWRITE;
+	write_val = set_field(write_val, DM_DMCS2_HGSELECT, DM_DMCS2_HGSELECT_HARTS);
+	write_val = set_field(write_val, DM_DMCS2_GROUPTYPE, (group_type == HALT_GROUP) ? 0 : 1);
 	write_val = set_field(write_val, DM_DMCS2_GROUP, group);
-	write_val = set_field(write_val, DM_DMCS2_GROUPTYPE, (grouptype == HALT_GROUP) ? 0 : 1);
 	if (dm_write(target, DM_DMCS2, write_val) != ERROR_OK)
 		return ERROR_FAIL;
 	uint32_t read_val;
 	if (dm_read(target, &read_val, DM_DMCS2) != ERROR_OK)
 		return ERROR_FAIL;
 	if (supported)
-		*supported = (get_field(read_val, DM_DMCS2_GROUP) == group);
+		*supported = (get_field(read_val, DM_DMCS2_GROUP) == group &&
+			get_field(read_val, DM_DMCS2_GROUPTYPE) == ((group_type == HALT_GROUP) ? 0 : 1));
+	return ERROR_OK;
+}
+
+static int get_dmexttrigger_group(struct target *target, bool *supported, unsigned int trigger_num,
+		enum group_type group_type, unsigned int *group)
+{
+	assert(trigger_num <= 15);
+
+	uint32_t write_val = 0;
+	write_val = set_field(write_val, DM_DMCS2_HGSELECT, DM_DMCS2_HGSELECT_TRIGGERS);
+	write_val = set_field(write_val, DM_DMCS2_DMEXTTRIGGER, trigger_num);
+	write_val = set_field(write_val, DM_DMCS2_GROUPTYPE, (group_type == HALT_GROUP) ? 0 : 1);
+	if (dm_write(target, DM_DMCS2, write_val) != ERROR_OK)
+		return ERROR_FAIL;
+	uint32_t read_val;
+	if (dm_read(target, &read_val, DM_DMCS2) != ERROR_OK)
+		return ERROR_FAIL;
+	if (supported) {
+		*supported = (get_field(read_val, DM_DMCS2_HGSELECT) == DM_DMCS2_HGSELECT_TRIGGERS &&
+			get_field(read_val, DM_DMCS2_DMEXTTRIGGER) == trigger_num &&
+			get_field(read_val, DM_DMCS2_GROUPTYPE) == ((group_type == HALT_GROUP) ? 0 : 1));
+		if (*supported)
+			*group = get_field(read_val, DM_DMCS2_GROUP);
+	}
+	return ERROR_OK;
+}
+
+static int set_dmexttrigger_group(struct target *target, bool *supported, unsigned int trigger_num,
+		enum group_type group_type, unsigned int group)
+{
+	assert(group <= 31);
+	assert(trigger_num <= 15);
+
+	uint32_t write_val = DM_DMCS2_HGWRITE;
+	write_val = set_field(write_val, DM_DMCS2_HGSELECT, DM_DMCS2_HGSELECT_TRIGGERS);
+	write_val = set_field(write_val, DM_DMCS2_DMEXTTRIGGER, trigger_num);
+	write_val = set_field(write_val, DM_DMCS2_GROUPTYPE, (group_type == HALT_GROUP) ? 0 : 1);
+	write_val = set_field(write_val, DM_DMCS2_GROUP, group);
+	if (dm_write(target, DM_DMCS2, write_val) != ERROR_OK)
+		return ERROR_FAIL;
+	uint32_t read_val;
+	if (dm_read(target, &read_val, DM_DMCS2) != ERROR_OK)
+		return ERROR_FAIL;
+	if (supported)
+		*supported = (get_field(read_val, DM_DMCS2_GROUP) == group &&
+			get_field(read_val, DM_DMCS2_HGSELECT) == DM_DMCS2_HGSELECT_TRIGGERS &&
+			get_field(read_val, DM_DMCS2_DMEXTTRIGGER) == trigger_num &&
+			get_field(read_val, DM_DMCS2_GROUPTYPE) == ((group_type == HALT_GROUP) ? 0 : 1));
 	return ERROR_OK;
 }
 
@@ -2206,13 +2256,13 @@ static int examine(struct target *target)
 	}
 
 	if (target->smp) {
-		if (set_group(target, &info->haltgroup_supported, target->smp_id, HALT_GROUP) != ERROR_OK)
+		if (set_hart_group(target, &info->haltgroup_supported, HALT_GROUP, target->smp_id) != ERROR_OK)
 			return ERROR_FAIL;
 		if (info->haltgroup_supported)
-			LOG_TARGET_INFO(target, "Core %d made part of halt group %d.", info->index,
+			LOG_TARGET_INFO(target, "Hart %u made part of halt group %u.", info->index,
 					target->smp_id);
 		else
-			LOG_TARGET_INFO(target, "Core %d could not be made part of halt group %d.",
+			LOG_TARGET_INFO(target, "Hart %u could not be made part of halt group %u.",
 					info->index, target->smp_id);
 	}
 
@@ -2946,6 +2996,9 @@ static int init_target(struct command_context *cmd_ctx,
 
 	generic_info->handle_became_unavailable = &handle_became_unavailable;
 	generic_info->tick = &tick;
+
+	generic_info->get_dmexttrigger_group = &get_dmexttrigger_group;
+	generic_info->set_dmexttrigger_group = &set_dmexttrigger_group;
 
 	if (!generic_info->version_specific) {
 		generic_info->version_specific = calloc(1, sizeof(riscv013_info_t));

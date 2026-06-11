@@ -12197,6 +12197,31 @@ using the @var{riscv exec_progbuf} command to execute fences or CMO instructions
 (RISC-V Cache Management Operations).
 @end deffn
 
+@subsection RISC-V Halt Group, Resume Group, and External Trigger Commands
+
+The RISC-V Debug Specification defines an optional feature allows a debugger to
+place harts into two kinds of groups: halt groups and resume groups. @i{Halt Groups}
+and @i{Resume Groups} could be used to implement near simultaneous halting/resuming
+of all harts in the Debug Module. @i{External Triggers} are abstract concepts that
+allow to connect the halt/resume groups with other components of the system. The
+external triggers typically serve to implement near-simultaneous halt and resume
+of all cores in the system when not all cores are RISC-V.
+
+The only well-supported group type is halt groups, and halt groups is set automatically
+by OpenOCD examine when smp is enabled. While resume groups is accepted, it should
+only be used for hardware testing or special cases. Neither OpenOCD nor GDB support
+the concept of a hart resuming on its own due to an external event, so using resume
+groups may lead to unexpected behavior.
+
+@deffn {Command} {riscv dmexttrigger} trigger_num (@option{halt_group}|@option{resume_group}) [group_num]
+Assign a given DM external trigger into a RISC-V halt/resume group.
+With no @var{group_num}, prints the assigned @var{group_num}.
+@var{group_num} is a number in range 0..31.
+Setting @var{group_num} to 0 effectively removes the DM external trigger
+from any group, as group 0 means "not a member of any group".
+@var{trigger_num} is the index of the external trigger (0..15).
+@end deffn
+
 @section ARC Architecture
 @cindex ARC
 
