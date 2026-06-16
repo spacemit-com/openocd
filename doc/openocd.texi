@@ -11818,6 +11818,22 @@ when write memory via RISC-V Debug System Bus interface. Defaults to @option{off
 @end itemize
 @end itemize
 
+@itemize
+@item @code{-check-dbgbase} @option{off}|@option{on} -- determines whether OpenOCD
+should check that DM address (dbgbase) really exists by read @code{nextdm}.
+Defaults to @option{on}.
+
+In some cases, certain DMs may be in a power-down state, preventing OpenOCD from
+reading their @code{nextdm} registers. However, debugging of hardware on powered-on DMs
+still needs to be supported. When @option{-check-dbgbase} is set to @option{off}, OpenOCD
+will skip the verification check and use the provided @code{dbgbase} address directly,
+allowing debugging of accessible DMs even when other DMs in the chain are powered down.
+
+@itemize
+@item @code{cget} returns the currently configured state for @code{-check-dbgbase}.
+@end itemize
+@end itemize
+
 @subsection RISC-V Debug Configuration Commands
 
 @deffn {Command} {riscv dump_sample_buf} [base64]

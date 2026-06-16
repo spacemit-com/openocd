@@ -553,6 +553,10 @@ static int check_dbgbase_exists(struct target *target)
 	unsigned int count = 1;
 	riscv013_info_t *info = get_info(target);
 
+	struct riscv_private_config *config = target->private_config;
+	if (!config->check_dbgbase)
+		return ERROR_OK;
+
 	LOG_TARGET_DEBUG(target, "Searching for DM with DMI base address (dbgbase) = 0x%x", target->dbgbase);
 	while (1) {
 		uint32_t current_dm = next_dm;

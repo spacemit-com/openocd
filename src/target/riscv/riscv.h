@@ -396,6 +396,7 @@ struct riscv_private_config {
 	bool dcsr_cetrig;
 	bool detect_misa;
 	bool sba_flush_cache;
+	bool check_dbgbase;
 };
 
 static inline struct riscv_private_config
