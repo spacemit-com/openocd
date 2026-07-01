@@ -32,7 +32,7 @@ static struct coresight_type *coresight_type[] = {
 int coresight_write_reg(const struct cstrace_component *comp, unsigned int reg, uint32_t value)
 {
 	if (comp->cstrace_ap->type == CSTRACE_AP_TYPE_TARGET)
-		return target_write_phys_u32(comp->cstrace_ap->ap, comp->spot.base + reg, value);
+		return target_write_phys_u32(comp->cstrace_ap->ap, comp->base + reg, value);
 
 	return mem_ap_write_atomic_u32(comp->cstrace_ap->ap, comp->spot.base + reg, value);
 }
@@ -44,7 +44,7 @@ int coresight_read_reg(const struct cstrace_component *comp, unsigned int reg, u
 
 	if (comp->cstrace_ap->type == CSTRACE_AP_TYPE_TARGET) {
 		uint8_t value_buf[4];
-		int retval = target_read_phys_memory(comp->cstrace_ap->ap, comp->spot.base + reg, 4, 1, value_buf);
+		int retval = target_read_phys_memory(comp->cstrace_ap->ap, comp->base + reg, 4, 1, value_buf);
 		if (retval == ERROR_OK)
 			*value = target_buffer_get_u32(comp->cstrace_ap->ap, value_buf);
 		else
@@ -232,12 +232,14 @@ COMMAND_HANDLER(handle_cstrace_enable)
 enum coresight_cfg_opts {
 	CORESIGHT_CFG_TYPE,
 	CORESIGHT_CFG_TARGET,
+	CORESIGHT_CFG_BASE,
 	CORESIGHT_CFG_INVALID = -1
 };
 
 static struct nvp nvp_config_opts[] = {
 	{ .name = "-type", .value = CORESIGHT_CFG_TYPE },
 	{ .name = "-target", .value = CORESIGHT_CFG_TARGET },
+	{ .name = "-base", .value = CORESIGHT_CFG_BASE },
 	{ .name = NULL, .value = CORESIGHT_CFG_INVALID },
 };
 
@@ -325,6 +327,20 @@ static COMMAND_HELPER(cstrace_component_configure, struct cstrace_component *com
 				} else {
 					command_print(CMD, "not target");
 				}
+			}
+			break;
+		case CORESIGHT_CFG_BASE:
+			if (is_configure) {
+				if (index == CMD_ARGC) {
+					command_print(CMD, "missing argument to %s", CMD_ARGV[index - 1]);
+					return ERROR_COMMAND_ARGUMENT_INVALID;
+				}
+				COMMAND_PARSE_ADDRESS(CMD_ARGV[index], comp->base);
+				index++;
+			} else {
+				if (index != CMD_ARGC)
+					return ERROR_COMMAND_SYNTAX_ERROR;
+				command_print(CMD, TARGET_ADDR_FMT, comp->base);
 			}
 			break;
 		}
