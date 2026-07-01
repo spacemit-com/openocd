@@ -33,7 +33,7 @@ static struct rvtrace_type *rvtrace_type[] = {
 int rvtrace_write_reg(const struct rvtrace_component *comp, unsigned int reg, uint32_t value)
 {
 	if (comp->rvtrace_ap->type == RVTRACE_AP_TYPE_TARGET)
-		return target_write_phys_u32(comp->rvtrace_ap->ap, comp->spot.base + reg, value);
+		return target_write_phys_u32(comp->rvtrace_ap->ap, comp->base + reg, value);
 
 	return mem_ap_write_atomic_u32(comp->rvtrace_ap->ap, comp->spot.base + reg, value);
 }
@@ -45,7 +45,7 @@ int rvtrace_read_reg(const struct rvtrace_component *comp, unsigned int reg, uin
 
 	if (comp->rvtrace_ap->type == RVTRACE_AP_TYPE_TARGET) {
 		uint8_t value_buf[4];
-		int retval = target_read_phys_memory(comp->rvtrace_ap->ap, comp->spot.base + reg, 4, 1, value_buf);
+		int retval = target_read_phys_memory(comp->rvtrace_ap->ap, comp->base + reg, 4, 1, value_buf);
 		if (retval == ERROR_OK)
 			*value = target_buffer_get_u32(comp->rvtrace_ap->ap, value_buf);
 		else
@@ -53,7 +53,6 @@ int rvtrace_read_reg(const struct rvtrace_component *comp, unsigned int reg, uin
 		return retval;
 
 	}
-		return target_read_u32(comp->rvtrace_ap->ap, comp->spot.base + reg, value);
 
 	return mem_ap_read_atomic_u32(comp->rvtrace_ap->ap, comp->spot.base + reg, value);
 }
@@ -331,6 +330,7 @@ COMMAND_HANDLER(handle_rvtrace_reset)
 enum rvtrace_cfg_opts {
 	RVTRACE_CFG_TYPE,
 	RVTRACE_CFG_TARGET,
+	RVTRACE_CFG_BASE,
 	RVTRACE_CFG_RESET_EXAMINE,
 	RVTRACE_CFG_INVALID = -1
 };
@@ -338,6 +338,7 @@ enum rvtrace_cfg_opts {
 static struct nvp nvp_config_opts[] = {
 	{ .name = "-type", .value = RVTRACE_CFG_TYPE },
 	{ .name = "-target", .value = RVTRACE_CFG_TARGET },
+	{ .name = "-base", .value = RVTRACE_CFG_BASE },
 	{ .name = "-reset-examine", .value = RVTRACE_CFG_RESET_EXAMINE },
 	{ .name = NULL, .value = RVTRACE_CFG_INVALID },
 };
@@ -374,6 +375,7 @@ static COMMAND_HELPER(rvtrace_component_configure, struct rvtrace_component *com
 
 		jim_getopt_setup(&goi, CMD_CTX->interp, CMD_ARGC - index, CMD_JIMTCL_ARGV + index);
 		goi.is_configure = is_configure;
+
 		retval = adiv5_jim_mem_ap_spot_configure(&comp->spot, &goi);
 		index = CMD_ARGC - goi.argc;
 
@@ -426,6 +428,20 @@ static COMMAND_HELPER(rvtrace_component_configure, struct rvtrace_component *com
 				} else {
 					command_print(CMD, "not target");
 				}
+			}
+			break;
+		case RVTRACE_CFG_BASE:
+			if (is_configure) {
+				if (index == CMD_ARGC) {
+					command_print(CMD, "missing argument to %s", CMD_ARGV[index - 1]);
+					return ERROR_COMMAND_ARGUMENT_INVALID;
+				}
+				COMMAND_PARSE_ADDRESS(CMD_ARGV[index], comp->base);
+				index++;
+			} else {
+				if (index != CMD_ARGC)
+					return ERROR_COMMAND_SYNTAX_ERROR;
+				command_print(CMD, TARGET_ADDR_FMT, comp->base);
 			}
 			break;
 		case RVTRACE_CFG_RESET_EXAMINE:
