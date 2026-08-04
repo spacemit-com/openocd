@@ -264,6 +264,7 @@ enum target_event {
 	 */
 	TARGET_EVENT_GDB_HALT,
 	TARGET_EVENT_HALTED,		/* target entered debug state from normal execution or reset */
+	TARGET_EVENT_HALT_FAIL,		/* target failed to halt, handler may use non-standard methods to halt */
 	TARGET_EVENT_RESUMED,		/* target resumed to normal execution */
 	TARGET_EVENT_RESUME_START,
 	TARGET_EVENT_RESUME_END,

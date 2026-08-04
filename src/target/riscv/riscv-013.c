@@ -5508,13 +5508,25 @@ static int riscv013_halt_go(struct target *target)
 	/* We declare success if no harts are running. One or more of them may be
 	 * unavailable, though. */
 
-	if ((get_field(dmstatus, DM_DMSTATUS_ANYRUNNING))) {
+	if (get_field(dmstatus, DM_DMSTATUS_ANYRUNNING)) {
 		if (dm_read(target, &dmcontrol, DM_DMCONTROL) != ERROR_OK)
 			return ERROR_FAIL;
 
-		LOG_TARGET_ERROR(target, "Unable to halt. dmcontrol=0x%08x, dmstatus=0x%08x",
+		LOG_TARGET_ERROR(target, "Unable to halt via haltreq. dmcontrol=0x%08x, dmstatus=0x%08x",
 				  dmcontrol, dmstatus);
-		return ERROR_FAIL;
+
+		if (target_has_event_action(target, TARGET_EVENT_HALT_FAIL)) {
+			/* Run the user-supplied script if there is one. */
+			target_handle_event(target, TARGET_EVENT_HALT_FAIL);
+
+			if (dmstatus_read(target, &dmstatus, true) != ERROR_OK)
+				return ERROR_FAIL;
+			if (get_field(dmstatus, DM_DMSTATUS_ANYRUNNING))
+				return ERROR_FAIL;
+			LOG_TARGET_INFO(target, "Halt success via user-supplied action");
+		} else {
+			return ERROR_FAIL;
+		}
 	}
 
 	dmcontrol = set_field(dmcontrol, DM_DMCONTROL_HALTREQ, 0);
