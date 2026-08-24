@@ -5636,6 +5636,77 @@ COMMAND_HANDLER(handle_riscv_virt2phys_mode)
 	return ERROR_OK;
 }
 
+COMMAND_HELPER(hart_group_helper, enum group_type group_type)
+{
+	struct target *target = get_current_target(CMD_CTX);
+	RISCV_INFO(r);
+
+	if (CMD_ARGC > 1)
+		return ERROR_COMMAND_SYNTAX_ERROR;
+
+	if (group_type == RESUME_GROUP)
+		LOG_TARGET_WARNING(target, "resume group may lead to unexpected behavior, please use with caution");
+
+	int retval;
+	bool supported;
+	unsigned int group;
+	if (CMD_ARGC == 1) {
+		COMMAND_PARSE_NUMBER(uint, CMD_ARGV[0], group);
+		if (group > 31) {
+			command_print(CMD, "%u is not a valid group number - expecting a number in range 0..31",
+				group);
+			return ERROR_COMMAND_ARGUMENT_INVALID;
+		}
+
+		if (!r->set_hart_group) {
+			command_print(CMD, "[%s] set_hart_group is not implemented for this target",
+				target_name(target));
+			return ERROR_TARGET_RESOURCE_NOT_AVAILABLE;
+		}
+
+		retval = r->set_hart_group(target, &supported, group_type, group);
+		if (retval != ERROR_OK)
+			return retval;
+
+		if (!supported) {
+			command_print(CMD, "Hart %" PRId32 " could not be made part of %s group %u",
+				target->coreid, (group_type == HALT_GROUP) ? "halt" : "resume", group);
+			return ERROR_FAIL;
+		}
+		LOG_TARGET_DEBUG(target, "Hart %" PRId32 " made part of %s group %u",
+				target->coreid, (group_type == HALT_GROUP) ? "halt" : "resume", group);
+		return retval;
+	}
+
+	if (!r->get_hart_group) {
+		command_print(CMD, "[%s] get_hart_group is not implemented for this target",
+			target_name(target));
+		return ERROR_TARGET_RESOURCE_NOT_AVAILABLE;
+	}
+
+	retval = r->get_hart_group(target, &supported, group_type, &group);
+	if (retval != ERROR_OK)
+		return retval;
+
+	if (!supported) {
+		command_print(CMD, "Hart %" PRId32 " could not be identified with any %s group",
+			target->coreid, (group_type == HALT_GROUP) ? "halt" : "resume");
+		return ERROR_FAIL;
+	}
+	command_print(CMD, "%u", group);
+	return retval;
+}
+
+COMMAND_HANDLER(riscv_halt_group)
+{
+	return CALL_COMMAND_HANDLER(hart_group_helper, HALT_GROUP);
+}
+
+COMMAND_HANDLER(riscv_resume_group)
+{
+	return CALL_COMMAND_HANDLER(hart_group_helper, RESUME_GROUP);
+}
+
 COMMAND_HANDLER(riscv_dmexttrigger)
 {
 	struct target *target = get_current_target(CMD_CTX);
@@ -5973,6 +6044,22 @@ static const struct command_registration riscv_exec_command_handlers[] = {
 		.help = "When on (default), OpenOCD will automatically execute fence instructions in some situations. "
 			"When off, users need to take care of memory coherency themselves, for example by using "
 			"`riscv exec_progbuf` to execute fence or CMO instructions."
+	},
+	{
+		.name = "halt_group",
+		.handler = riscv_halt_group,
+		.mode = COMMAND_ANY,
+		.usage = "[group_num]",
+		.help = "Assign the hart to the specified halt group. "
+			"With no 'group_num' argument, prints the assigned 'group_num'"
+	},
+	{
+		.name = "resume_group",
+		.handler = riscv_resume_group,
+		.mode = COMMAND_ANY,
+		.usage = "[group_num]",
+		.help = "Assign the hart to the specified halt group. "
+			"With no 'group_num' argument, prints the assigned 'group_num'"
 	},
 	{
 		.name = "dmexttrigger",

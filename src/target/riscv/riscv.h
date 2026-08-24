@@ -312,6 +312,11 @@ struct riscv_info {
 
 	unsigned int (*data_bits)(struct target *target);
 
+	int (*get_hart_group)(struct target *target, bool *supported,
+		enum group_type group_type, unsigned int *group);
+	int (*set_hart_group)(struct target *target, bool *supported,
+		enum group_type group_type, unsigned int group);
+
 	int (*get_dmexttrigger_group)(struct target *target, bool *supported, unsigned int trigger_num,
 		enum group_type group_type, unsigned int *group);
 	int (*set_dmexttrigger_group)(struct target *target, bool *supported, unsigned int trigger_num,

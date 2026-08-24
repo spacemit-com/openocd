@@ -12213,6 +12213,22 @@ only be used for hardware testing or special cases. Neither OpenOCD nor GDB supp
 the concept of a hart resuming on its own due to an external event, so using resume
 groups may lead to unexpected behavior.
 
+@deffn {Command} {riscv halt_group} [group_num]
+Assign the current hart into a RISC-V halt group.
+With no @var{group_num}, prints the assigned @var{group_num}.
+@var{group_num} is a number in range 0..31.
+Setting @var{group_num} to 0 effectively removes the hart from any group,
+as group 0 means "not a member of any group".
+@end deffn
+
+@deffn {Command} {riscv resume_group} [group_num]
+Assign the current hart into a RISC-V resume group.
+With no @var{group_num}, prints the assigned @var{group_num}.
+@var{group_num} is a number in range 0..31.
+Setting @var{group_num} to 0 effectively removes the hart from any group,
+as group 0 means "not a member of any group".
+@end deffn
+
 @deffn {Command} {riscv dmexttrigger} trigger_num (@option{halt_group}|@option{resume_group}) [group_num]
 Assign a given DM external trigger into a RISC-V halt/resume group.
 With no @var{group_num}, prints the assigned @var{group_num}.

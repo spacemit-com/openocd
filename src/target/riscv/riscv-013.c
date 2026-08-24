@@ -1831,6 +1831,28 @@ static void deinit_target(struct target *target)
 	info->version_specific = NULL;
 }
 
+static int get_hart_group(struct target *target, bool *supported,
+		enum group_type group_type, unsigned int *group)
+{
+	if (dm013_select_target(target) != ERROR_OK)
+		return ERROR_FAIL;
+
+	uint32_t write_val = 0;
+	write_val = set_field(write_val, DM_DMCS2_HGSELECT, DM_DMCS2_HGSELECT_HARTS);
+	write_val = set_field(write_val, DM_DMCS2_GROUPTYPE, (group_type == HALT_GROUP) ? 0 : 1);
+	if (dm_write(target, DM_DMCS2, write_val) != ERROR_OK)
+		return ERROR_FAIL;
+	uint32_t read_val;
+	if (dm_read(target, &read_val, DM_DMCS2) != ERROR_OK)
+		return ERROR_FAIL;
+	if (supported) {
+		*supported = get_field(read_val, DM_DMCS2_GROUPTYPE) == ((group_type == HALT_GROUP) ? 0 : 1);
+		if (*supported)
+			*group = get_field(read_val, DM_DMCS2_GROUP);
+	}
+	return ERROR_OK;
+}
+
 static int set_hart_group(struct target *target, bool *supported,
 		enum group_type group_type, unsigned int group)
 {
@@ -2996,6 +3018,9 @@ static int init_target(struct command_context *cmd_ctx,
 
 	generic_info->handle_became_unavailable = &handle_became_unavailable;
 	generic_info->tick = &tick;
+
+	generic_info->get_hart_group = &get_hart_group;
+	generic_info->set_hart_group = &set_hart_group;
 
 	generic_info->get_dmexttrigger_group = &get_dmexttrigger_group;
 	generic_info->set_dmexttrigger_group = &set_dmexttrigger_group;
