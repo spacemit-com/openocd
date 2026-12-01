@@ -207,7 +207,7 @@ build() {
 
 # Parse command line arguments
 LONGOPTS="linux,windows,all,package,tag:,jobs:,clean,help"
-OPTIONS=$(getopt -o 'lwat:j:cvh' --long "${LONGOPTS}" -n "$0" -- "$@")
+OPTIONS=$(getopt -o 'lwapt:j:cvh' --long "${LONGOPTS}" -n "$0" -- "$@")
 if [ $? != 0 ]; then
     echo "Error: Invalid options" >&2
     usage
